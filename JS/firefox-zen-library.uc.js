@@ -197,6 +197,9 @@
       sidebarHeld.isMenuPopupOpen = sc._isMenuPopupOpen;
       sc._isMenuPopupOpen = () => true;
       if (!sidebarHeld.wasExpanded) {
+        // Firefox makes this promise when the pointer enters the sidebar and
+        // resolves it here: before the first hover since startup there's none.
+        sc._mouseEnterDeferred ??= Promise.withResolvers();
         sc.debouncedMouseEnter();
       }
     } else if (!sidebarHeld.wasExpanded) {

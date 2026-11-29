@@ -33,6 +33,7 @@ a floating address bar, Glance previews and a built-in Library.
 - **Unload tabs**: tabs you haven't used for a set time unload by themselves, with Firefox's own unloading; also sets Firefox's low-memory unloader. Excluded sites stay loaded.
 - **Compact mode**: hide the toolbar and sidebar until hovered.
 - **Mods**: add or change features without editing the theme.
+- **First-run setup**: full-window slides to import from other browsers and pick a layout, colors, spaces and extras. Settings has Run setup again.
 
 ## Install
 

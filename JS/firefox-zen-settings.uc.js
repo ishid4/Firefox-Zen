@@ -152,6 +152,17 @@
     hint: "Covers subdomains and pages under it. Or right-click a tab: Never unload.",
   };
 
+  // The 💤 on unloaded tabs (theme/general.css). On by default, which CSS
+  // can't tell from an unset pref: applyDefaults puts that default on the
+  // default branch, which -moz-pref() reads too.
+  const UNLOAD_BADGE = {
+    type: "switch",
+    pref: "tab-unload.badge",
+    default: true,
+    label: "Show 💤",
+    hint: "On the icon of every unloaded tab.",
+  };
+
   // Unloaded now, in every window: no pref of its own.
   const unloadedTabs = () =>
     [...Services.wm.getEnumerator("navigator:browser")].flatMap(w => [...w.gBrowser.tabs]).filter(t => !t.linkedPanel)
@@ -185,6 +196,8 @@
       type: "note",
       text: "Always kept: the tab you're on, split views, tabs using the camera or microphone, pages with unsaved forms, private windows.",
     },
+    { type: "heading", label: "Unloaded tabs" },
+    UNLOAD_BADGE,
     UNLOAD_STATUS,
   ];
 
@@ -833,7 +846,27 @@
   const RESTART_PREF = "restart-needed";
   const restartNeeded = () => Services.prefs.getBoolPref(PREF_BRANCH + RESTART_PREF, false);
 
+  // First-run setup (JS/firefox-zen-setup.uc.js): 0 while it hasn't been
+  // gone through yet. Decided once, before any default below is written: an
+  // install that already has firefox-zen.* prefs is an existing user, who
+  // doesn't get it (Settings has Run setup again).
+  const SETUP_PREF = PREF_BRANCH + "setup.version";
+  const SETUP_VERSION = 1;
+
+  function markSetup() {
+    if (Services.prefs.prefHasUserValue(SETUP_PREF)) {
+      return;
+    }
+    const existing = Services.prefs
+      .getChildList(PREF_BRANCH)
+      .some(name => name !== SETUP_PREF && Services.prefs.prefHasUserValue(name));
+    Services.prefs.setIntPref(SETUP_PREF, existing ? SETUP_VERSION : 0);
+  }
+
   function applyDefaults() {
+    markSetup();
+    // Not saved: Firefox rebuilds the default branch at every start.
+    Services.prefs.getDefaultBranch(PREF_BRANCH).setBoolPref(UNLOAD_BADGE.pref, UNLOAD_BADGE.default);
     // Takes effect on the next restart.
     for (const name of REQUIRED_PREFS) {
       if (!Services.prefs.getBoolPref(name, false)) {
@@ -1905,7 +1938,8 @@
         )
       )
     );
-    (document.getElementById("fz-library") ?? document.documentElement).append(overlay);
+    // Over the first-run setup when it's open (JS/firefox-zen-setup.uc.js)
+    (document.getElementById("fz-setup") ?? document.getElementById("fz-library") ?? document.documentElement).append(overlay);
     copy.focus();
   }
 
@@ -2891,6 +2925,16 @@
         h(
           "div",
           { class: "fz-footer-actions" },
+          window.FirefoxZenSetup &&
+            h("button", {
+              class: "fz-reset",
+              type: "button",
+              text: "Run setup again",
+              onclick: () => {
+                window.FirefoxZenLibrary?.close();
+                window.FirefoxZenSetup.open();
+              },
+            }),
           footerAction("Import…", importSettings, { undoable: true }),
           footerAction("Export…", exportSettings),
           footerAction("Reset to defaults", resetAll, { undoable: true })
@@ -2904,6 +2948,8 @@
   // Only the latest view has syncers; a closed Library's view is just dropped.
   function sync() {
     syncers.forEach(fn => fn());
+    // The setup shows the same scheme editor
+    window.FirefoxZenSetup?.sync();
   }
 
   window.FirefoxZenSettings = { buildView };
@@ -3092,6 +3138,38 @@
     },
     { once: true }
   );
+
+  // ---- for the first-run setup (JS/firefox-zen-setup.uc.js) ----
+  // The same pieces and writes as the Settings tab, so Undo, Reset and
+  // settings files cover what the setup changed.
+  const settingOf = pref => SETTINGS.find(s => s.pref === pref);
+  const SCHEME_SETTING = settingOf("colors.active");
+  const LAYOUT_SETTING = settingOf("compact-sidebar");
+  Object.assign(window.FirefoxZenSettings, {
+    setupPref: SETUP_PREF,
+    setupVersion: SETUP_VERSION,
+    restartNeeded,
+    buildPreview,
+    isOn: pref => isOn(settingOf(pref)),
+    setOn: (pref, on) => setOn(settingOf(pref), on),
+    layouts: LAYOUTS,
+    currentLayout,
+    // Returns true when it turned Address bar in sidebar off.
+    applyLayout: l => applyLayout(LAYOUT_SETTING, l),
+    buildSchemeTile,
+    shownScheme: () => shownScheme(SCHEME_SETTING),
+    pickScheme: id => pickScheme(SCHEME_SETTING, id),
+    importCard: () => importCard(SCHEME_SETTING),
+    newScheme: () => newScheme(SCHEME_SETTING),
+    // { el, sync }: the editor for the picked scheme when it's one of yours
+    buildSchemeEditor: () => buildSchemeEditor(SCHEME_SETTING),
+    cardPng: scheme => FzSchemeCard.cardPng(document, scheme),
+    copyCard,
+    saveCard,
+    colorModes: COLOR_MODE.choices,
+    colorMode: () => readValue(COLOR_MODE),
+    setColorMode: key => writeValue(COLOR_MODE, key),
+  });
 
   // ---- one-time widget registration (shared across windows) ----
   if (CustomizableUI.getWidget(WIDGET_ID)?.provider !== CustomizableUI.PROVIDER_API) {

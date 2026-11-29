@@ -114,9 +114,24 @@
 }
 
 .fz-about-release-notes {
-  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   line-height: 1.45;
   user-select: text;
+
+  & p {
+    margin: 0;
+  }
+}
+
+.fz-about-release-list {
+  margin: 0;
+  padding-inline-start: 18px;
+
+  & li + li {
+    margin-top: 2px;
+  }
 }
 
 .fz-about-older {

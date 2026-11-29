@@ -1,0 +1,712 @@
+/* Firefox-Zen first-run setup: full-window slides (JS/firefox-zen-setup.uc.js).
+ * Previews, layout/scheme tiles, chips and switches are the Settings tab's
+ * (theme/settings.css); this file lays them out bigger. */
+
+#fz-setup {
+  --fz-muted: color-mix(in srgb, currentColor 62%, transparent);
+  --fz-surface: color-mix(in srgb, currentColor 5%, transparent);
+  --fz-surface-hover: color-mix(in srgb, currentColor 9%, transparent);
+  --fz-line: color-mix(in srgb, currentColor 12%, transparent);
+  --fz-setup-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  /* The window's own surface: the scheme's gradient over its frame color */
+  background:
+    radial-gradient(ellipse 60% 50% at 50% 0%, color-mix(in srgb, var(--fz-accent) 16%, transparent), transparent),
+    var(--fz-frame-gradient, none) 0 0 / 100vw 100vh no-repeat,
+    var(--fz-frame-bg, Canvas);
+  color: var(--fz-text, CanvasText);
+  font: message-box;
+  font-size: 14px;
+  outline: none;
+  user-select: none;
+
+  & button {
+    appearance: none;
+    font: inherit;
+    color: inherit;
+    border: none;
+    background: none;
+    margin: 0;
+  }
+
+  & :focus-visible {
+    outline: var(--focus-outline, 2px solid var(--fz-accent));
+    outline-offset: 2px;
+  }
+
+  & [hidden] {
+    display: none !important;
+  }
+}
+
+/* What's behind is hidden while it's open. Firefox animates the sidebar
+ * (picking a layout) with a view transition, which paints the page and the
+ * sidebar above everything for a moment, this layer too: hidden, they paint
+ * nothing. Their layout still changes, so the layout picker reads it. */
+:root[fz-setup-open] :is(#browser, #navigator-toolbox) {
+  visibility: hidden;
+}
+
+/* ---- top and bottom bars ---- */
+.fz-setup-top,
+.fz-setup-bottom {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex: none;
+  padding: 16px 28px;
+}
+
+.fz-setup-top {
+  /* Still moves the window, like the title bar it covers */
+  -moz-window-dragging: drag;
+
+  & > * {
+    -moz-window-dragging: no-drag;
+  }
+}
+
+.fz-setup-brand {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.fz-setup-step {
+  color: var(--fz-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fz-setup-link {
+  margin-inline-start: auto !important;
+  padding: 6px 10px !important;
+  border-radius: 8px;
+  color: var(--fz-muted) !important;
+
+  &:hover {
+    background: var(--fz-surface-hover) !important;
+    color: inherit !important;
+  }
+}
+
+.fz-setup-bottom {
+  justify-content: space-between;
+  padding-bottom: 24px;
+
+}
+
+/* Keep their room: the dots stay centered, the bars keep their height */
+#fz-setup [data-invisible] {
+  visibility: hidden;
+}
+
+.fz-setup-dots {
+  display: flex;
+  gap: 8px;
+}
+
+.fz-setup-dot {
+  width: 8px;
+  height: 8px;
+  padding: 0 !important;
+  border-radius: 4px;
+  background: var(--fz-line) !important;
+  transition: width 0.3s var(--fz-setup-ease), background-color 0.3s ease;
+
+  &[aria-current="true"] {
+    width: 24px;
+    background: var(--fz-accent) !important;
+  }
+}
+
+/* ---- buttons ---- */
+.fz-setup-button {
+  min-width: 96px;
+  height: 36px;
+  padding: 0 18px !important;
+  border: 1px solid var(--fz-line) !important;
+  border-radius: 10px;
+  background: var(--fz-surface) !important;
+  font-weight: 500;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+
+  &:hover {
+    background: var(--fz-surface-hover) !important;
+  }
+
+  &:active {
+    transform: scale(0.98);
+  }
+}
+
+.fz-setup-primary {
+  border-color: transparent !important;
+  background: var(--fz-accent) !important;
+  color: var(--fz-accent-text, var(--button-text-color-primary, white)) !important;
+
+  &:hover {
+    background: color-mix(in srgb, var(--fz-accent) 88%, currentColor) !important;
+  }
+}
+
+.fz-setup-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* ---- slides ---- */
+.fz-setup-viewport {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.fz-setup-track {
+  display: flex;
+  height: 100%;
+  transition: transform 0.5s var(--fz-setup-ease);
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.fz-setup-slide {
+  flex: 0 0 100%;
+  display: flex;
+  min-width: 0;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 8px 28px 16px;
+  opacity: 0.25;
+  transition: opacity 0.4s ease;
+
+  &[data-current] {
+    opacity: 1;
+  }
+}
+
+.fz-setup-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  width: 100%;
+  max-width: 620px;
+  margin: auto;
+
+  .fz-setup-slide[data-wide] > & {
+    max-width: 960px;
+  }
+}
+
+.fz-setup-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.fz-setup-title {
+  /* Firefox's own h1 rules are author styles: they win without !important */
+  margin: 0 !important;
+  font-size: 32px !important;
+  font-weight: 650 !important;
+  letter-spacing: -0.01em;
+}
+
+.fz-setup-text {
+  max-width: 560px;
+  margin: 0;
+  color: var(--fz-muted);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.fz-setup-hint,
+.fz-setup-status {
+  margin: 0;
+  color: var(--fz-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+/* ---- switch cards ---- */
+.fz-setup-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.fz-setup-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+}
+
+.fz-setup-card.fz-setting {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px 12px 12px;
+  border: 1px solid var(--fz-line) !important;
+  border-radius: 14px;
+  background: var(--fz-surface);
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+
+  &:hover {
+    background: var(--fz-surface-hover);
+  }
+
+  &[data-on] {
+    border-color: color-mix(in srgb, var(--fz-accent) 50%, transparent) !important;
+  }
+
+  &[data-disabled] {
+    & .fz-setup-card-preview,
+    & .fz-setup-card-title {
+      opacity: 0.5;
+    }
+  }
+}
+
+.fz-setup-card-preview {
+  width: 160px;
+
+  & .fz-mock {
+    zoom: 1.43;
+    width: 112px;
+  }
+}
+
+.fz-setup-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.fz-setup-card-title {
+  font-weight: 600;
+}
+
+.fz-setup-card-text {
+  color: var(--fz-muted);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.fz-setup-note {
+  color: var(--fz-attention);
+  font-size: 12px;
+}
+
+/* ---- welcome ---- */
+.fz-setup-welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 32px;
+  order: -1;
+}
+
+.fz-setup-slide[data-slide="welcome"] .fz-setup-inner,
+.fz-setup-slide[data-slide="done"] .fz-setup-inner {
+  gap: 20px;
+}
+
+.fz-setup-slide[data-slide="welcome"] .fz-setup-head {
+  order: 0;
+}
+
+.fz-setup-slide[data-slide="welcome"] .fz-setup-actions {
+  margin-top: 8px;
+}
+
+.fz-setup-logo {
+  width: 120px;
+  height: 120px;
+  filter: drop-shadow(0 12px 40px color-mix(in srgb, var(--fz-accent) 45%, transparent));
+
+  .fz-setup-slide[data-current] & {
+    animation: fz-setup-float 6s ease-in-out infinite;
+  }
+}
+
+/* The welcome slide: logo, then title, then the button */
+.fz-setup-slide[data-slide="welcome"] .fz-setup-inner {
+  display: grid;
+  grid-template-areas: "logo" "head" "go";
+
+  & .fz-setup-welcome {
+    display: contents;
+  }
+
+  & .fz-setup-logo {
+    grid-area: logo;
+    justify-self: center;
+  }
+
+  & .fz-setup-head {
+    grid-area: head;
+  }
+
+  & .fz-setup-actions {
+    grid-area: go;
+  }
+}
+
+@keyframes fz-setup-float {
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fz-setup-logo {
+    animation: none !important;
+  }
+}
+
+/* ---- import ---- */
+.fz-setup-import {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+.fz-setup-import-list {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  width: 100%;
+}
+
+.fz-setup-import-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 8px;
+  border: 1px solid var(--fz-line);
+  border-radius: 14px;
+  background: var(--fz-surface);
+  font-size: 13px;
+}
+
+.fz-setup-icon {
+  width: 22px;
+  height: 22px;
+  background: var(--fz-accent-gradient, var(--fz-accent));
+  mask: var(--fz-setup-icon) center / contain no-repeat;
+
+  &[data-icon="bookmark"] { --fz-setup-icon: url("icons/bookmark.svg"); }
+  &[data-icon="passwords"] { --fz-setup-icon: url("icons/passwords.svg"); }
+  &[data-icon="history"] { --fz-setup-icon: url("icons/history.svg"); }
+  &[data-icon="extension"] { --fz-setup-icon: url("icons/extension.svg"); }
+}
+
+/* ---- layout ---- */
+.fz-setup-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(300px, 2fr);
+  gap: 28px;
+  align-items: start;
+
+  @media (max-width: 900px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.fz-setup-layout-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.fz-setup-layout-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.fz-mock.fz-setup-layout-preview {
+  zoom: 3;
+  width: 160px;
+  max-width: 100%;
+  border-radius: 5px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.08);
+
+  & .fz-mock-side {
+    transition: width 0.3s var(--fz-setup-ease), padding 0.3s var(--fz-setup-ease);
+  }
+}
+
+.fz-setup-layout .fz-setup-card-preview {
+  width: 120px;
+
+  & .fz-mock {
+    zoom: 1.07;
+  }
+}
+
+/* ---- colors ---- */
+.fz-setup-colors {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 32px;
+  align-items: start;
+
+  @media (max-width: 860px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.fz-setup-colors-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.fz-setup-scheme-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 10px;
+}
+
+/* The editor for a scheme of yours, under the tiles */
+.fz-setup-colors-pick .fz-scheme-editor {
+  padding: 14px;
+  border: 1px solid var(--fz-line);
+  border-radius: 14px;
+  background: var(--fz-surface);
+}
+
+/* Stays in view while the editor makes the slide scroll */
+.fz-setup-card-figure {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+}
+
+.fz-setup-card-name {
+  margin: 0;
+  font-weight: 600;
+}
+
+/* The share card (2:3), as it would be posted */
+.fz-setup-card-art {
+  height: min(52vh, 440px);
+  aspect-ratio: 2 / 3;
+  border-radius: 18px;
+  overflow: hidden;
+  background: var(--fz-surface);
+  box-shadow: 0 18px 50px rgb(0 0 0 / 0.18), 0 0 0 1px var(--fz-line);
+  rotate: -2deg;
+  transition: rotate 0.4s var(--fz-setup-ease);
+
+  &:hover {
+    rotate: 0deg;
+  }
+
+  & canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    animation: fz-setup-card-in 0.25s ease-out;
+  }
+}
+
+.fz-setup-card-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  height: 100%;
+  padding: 28px;
+  box-sizing: border-box;
+  color: var(--fz-muted);
+  text-align: center;
+  line-height: 1.4;
+
+  & img {
+    width: 45%;
+    opacity: 0.85;
+  }
+}
+
+@keyframes fz-setup-card-in {
+  from {
+    opacity: 0.4;
+  }
+}
+
+/* ---- spaces ---- */
+.fz-setup-spaces {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.fz-setup-spaces-editor {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--fz-line);
+  border-radius: 14px;
+}
+
+.fz-setup-space-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.fz-setup-space {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fz-setup-space-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fz-setup-space-icon {
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--fz-line) !important;
+  border-radius: 10px;
+  background: var(--fz-surface) !important;
+  font-size: 18px !important;
+
+  &:hover,
+  &[aria-expanded="true"] {
+    background: var(--fz-surface-hover) !important;
+  }
+}
+
+.fz-text.fz-setup-space-name {
+  flex: 1;
+  max-width: none;
+  height: 36px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+.fz-setup-space-remove {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  color: var(--fz-muted) !important;
+  font-size: 18px !important;
+
+  &:hover {
+    background: var(--fz-surface-hover) !important;
+    color: inherit !important;
+  }
+}
+
+.fz-setup-icon-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 34px);
+  gap: 4px;
+  padding: 6px;
+  margin-inline-start: 44px;
+  border: 1px solid var(--fz-line);
+  border-radius: 10px;
+  background: var(--fz-panel-bg);
+
+  & button {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    font-size: 18px !important;
+
+    &:hover {
+      background: var(--fz-surface-hover);
+    }
+
+    &[aria-selected="true"] {
+      background: color-mix(in srgb, var(--fz-accent) 18%, transparent);
+    }
+  }
+}
+
+/* ---- done ---- */
+.fz-setup-done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 28px;
+}
+
+.fz-setup-slide[data-slide="done"] .fz-setup-inner {
+  display: grid;
+  grid-template-areas: "check" "head" "go";
+
+  & .fz-setup-done {
+    display: contents;
+  }
+
+  & .fz-setup-check {
+    grid-area: check;
+    justify-self: center;
+  }
+
+  & .fz-setup-head {
+    grid-area: head;
+  }
+
+  & .fz-setup-actions {
+    grid-area: go;
+    margin-top: 8px;
+  }
+}
+
+.fz-setup-check {
+  position: relative;
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  background: var(--fz-accent-gradient, var(--fz-accent));
+  box-shadow: 0 12px 40px color-mix(in srgb, var(--fz-accent) 40%, transparent);
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--fz-accent-text, white);
+    mask: url("icons/checkmark.svg") center / 40px no-repeat;
+  }
+
+  .fz-setup-slide[data-current] & {
+    animation: fz-setup-pop 0.5s var(--fz-setup-ease);
+  }
+}
+
+@keyframes fz-setup-pop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}

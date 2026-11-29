@@ -355,8 +355,10 @@ toolbar .toolbarbutton-1 {
   }
 }
 
-/* Unload tabs: 💤 on the favicon of every unloaded tab */
-@media -moz-pref("firefox-zen.tab-unload") {
+/* Unload tabs: 💤 on the favicon of every unloaded tab. Its switch,
+ * firefox-zen.tab-unload.badge, is on by default (set on the default branch
+ * by JS/firefox-zen-settings.uc.js) */
+@media -moz-pref("firefox-zen.tab-unload") and -moz-pref("firefox-zen.tab-unload.badge") {
   .tabbrowser-tab[pending="true"] .tab-icon-stack {
     position: relative;
 
@@ -530,15 +532,20 @@ toolbar .toolbarbutton-1 {
   #tabbrowser-tabs[orient="vertical"][expanded] > #pinned-tabs-container {
     --tab-pinned-min-width: var(--tab-pinned-min-width-expanded);
     --fz-pinned-padding-inline: var(--tab-container-margin-inline-pinned-expanded);
+    /* Firefox spaces the favicon from the title in expanded tabs; tiles have
+     * no title, and the gap pushed the icon off center */
+    --tab-icon-margin-inline-end: 0px;
 
     .tab-background {
       margin-inline: var(--tab-margin-inline-pinned-expanded) !important;
     }
   }
 
-  /* No scrollbar in the narrow collapsed strip (it still scrolls) */
-  #tabbrowser-tabs[orient="vertical"]:not([expanded]) > #pinned-tabs-container::part(scrollbox) {
-    scrollbar-width: none !important;
+  /* The collapsed strip lists the grid column by column
+   * (--fz-pin-order, JS/firefox-zen-sidebar-tools.uc.js): the icons it shows
+   * are the grid's first column, where they stay on expand */
+  #tabbrowser-tabs[orient="vertical"]:not([expanded]) > #pinned-tabs-container > .tabbrowser-tab {
+    order: var(--fz-pin-order, 0);
   }
 }
 

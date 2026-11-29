@@ -293,8 +293,11 @@ A new version is released on `main` by raising `version` in `version.json`
 and adding its entry at the top of `history`:
 
 ```json
-{ "version": "1.2.0", "date": "2026-12-01", "notes": "What changed, in a sentence or two." }
+{ "version": "1.2.0", "date": "2026-12-01", "notes": "- Added …\n- Fixed …" }
 ```
+
+`notes` is a short bullet list (one `- ` line per change), with a sentence
+or two before it for an important release; see `CLAUDE.md`, Release notes.
 
 Then tag the release commit `v<version>` and push the tag
 (`git tag v1.2.0 && git push origin v1.2.0`): restoring a downloaded-files

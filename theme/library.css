@@ -1349,6 +1349,8 @@
 }
 
 .fz-notify-body {
+  /* Release notes' bullet lines (JS/firefox-zen-update.sys.mjs) */
+  white-space: pre-line;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;

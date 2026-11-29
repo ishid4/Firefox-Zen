@@ -463,7 +463,9 @@ export function createdOf(scheme) {
   if (scheme?.created) {
     return scheme.created;
   }
-  const time = parseInt(/^custom-([0-9a-z]+)$/.exec(scheme?.id ?? "")?.[1], 36);
+  // Not parseInt(undefined, 36): "undefined" reads as base 36
+  const match = /^custom-([0-9a-z]+)$/.exec(scheme?.id ?? "");
+  const time = match ? parseInt(match[1], 36) : 0;
   return time > 0 ? dateOf(time) : null;
 }
 

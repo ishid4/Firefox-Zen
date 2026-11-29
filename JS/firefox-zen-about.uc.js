@@ -310,6 +310,24 @@
     );
   }
 
+  // A release's notes: lines starting with "- " are a bullet list, other
+  // lines paragraphs (the intro of an important release).
+  function buildNotes(notes) {
+    const el = h("div", { class: "fz-about-release-notes" });
+    let list = null;
+    for (const line of notes.split("\n").map(l => l.trim()).filter(Boolean)) {
+      const item = /^[-•]\s+(.*)$/.exec(line);
+      if (item) {
+        list ??= el.appendChild(h("ul", { class: "fz-about-release-list" }));
+        list.append(h("li", { text: item[1] }));
+      } else {
+        list = null;
+        el.append(h("p", { text: line }));
+      }
+    }
+    return el;
+  }
+
   // Releases as a compact list: version, date, notes.
   function buildReleases(list, { title = null, current = null } = {}) {
     const date = d => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { dateStyle: "medium" }) : "");
@@ -328,7 +346,7 @@
             e.date && h("span", { class: "fz-hint", text: date(e.date) }),
             e.version === current && h("span", { class: "fz-badge fz-mod-kind", text: "Installed" })
           ),
-          e.notes && h("p", { class: "fz-about-release-notes", text: e.notes })
+          e.notes && buildNotes(e.notes)
         )
       )
     );

@@ -51,6 +51,16 @@
       grid-auto-rows: var(--tab-height-with-margin-padding);
       padding-inline: var(--fz-pinned-padding-inline, 0);
     }
+    /* No scrollbar (it still scrolls): not in the narrow collapsed strip,
+     * and not while it expands, when the tiles overflow for a moment. No
+     * fade at the edges either: Firefox fades an overflowing list, and the
+     * collapsed strip, cut to the grid's height on purpose, always is.
+     * Firefox's tabs.css sets both through ::part(), which only an
+     * !important rule in here outweighs. */
+    :host([orient="vertical"]) [part~="scrollbox"] {
+      scrollbar-width: none !important;
+      mask-image: none !important;
+    }
   `);
 
   // Other sidebar modes (incl. compact sidebar, which uses "always show"):
@@ -87,14 +97,23 @@
   // Rows the expanded grid needs (3 tiles per row). general.css sizes the
   // container to exactly that in both sidebar states, so the tabs below don't
   // jump on expand; the collapsed single column scrolls the rest.
+  // --fz-pin-order: a tab's place in the collapsed column, column by column
+  // (1, 4, 2, 5, 3, 6 for two rows), so what the strip shows is the grid's
+  // first column and each icon stays put when the sidebar expands.
   const PINNED_PER_ROW = 3;
 
   function updatePinnedRows() {
     const container = document.getElementById("pinned-tabs-container");
-    if (container) {
-      const rows = Math.max(1, Math.ceil(gBrowser.pinnedTabCount / PINNED_PER_ROW));
-      container.style.setProperty("--fz-pinned-rows", String(rows));
+    if (!container) {
+      return;
     }
+    const pinned = [...container.children].filter(el => el.localName === "tab" && el.pinned && !el.hidden);
+    const rows = Math.max(1, Math.ceil(pinned.length / PINNED_PER_ROW));
+    container.style.setProperty("--fz-pinned-rows", String(rows));
+    pinned.forEach((tab, i) => {
+      const order = (i % PINNED_PER_ROW) * rows + Math.floor(i / PINNED_PER_ROW);
+      tab.style.setProperty("--fz-pin-order", String(order));
+    });
   }
 
   // TabClose fires before the tab leaves the strip.
@@ -812,7 +831,7 @@
     watchCollapsedWidth();
     limitPinTab();
     document.getElementById("tabContextMenu")?.addEventListener("popupshowing", onTabMenuShowing);
-    for (const type of ["TabPinned", "TabUnpinned", "TabOpen", "TabClose"]) {
+    for (const type of ["TabPinned", "TabUnpinned", "TabOpen", "TabClose", "TabMove", "TabShow", "TabHide"]) {
       gBrowser.tabContainer.addEventListener(type, queuePinnedRows);
     }
     window.addEventListener("SSWindowRestored", queuePinnedRows);

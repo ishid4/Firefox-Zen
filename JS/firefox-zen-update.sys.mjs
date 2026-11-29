@@ -8,7 +8,8 @@
 //
 // Version: chrome/version.json, { version, repository, branch, history }.
 // "version" is MAJOR.MINOR.PATCH (see readme_extra.md, Updates). "history" is
-// every release, newest first: [{ version, date: "YYYY-MM-DD", notes }]; the
+// every release, newest first: [{ version, date: "YYYY-MM-DD", notes }]
+// (notes: optional intro sentences, then one "- " line per change); the
 // About tab shows it, and what's new since the installed version. "repository"
 // and "branch" say where updates come from, so a fork only edits this file;
 // updating keeps the local ones (see mergeVersionFile).
@@ -299,7 +300,8 @@ function syncNotification() {
     kind: "update",
     level: "info",
     title: `Firefox-Zen ${s.latest} is available`,
-    body: notes || `You have ${s.version}. Open About to see what's new and update.`,
+    // A line each, "- " list items as bullets (the board shows the first lines)
+    body: notes.replace(/^\s*-\s+/gm, "• ") || `You have ${s.version}. Open About to see what's new and update.`,
     action: { view: "about" },
     read: !s.unseen,
   });
