@@ -46,9 +46,6 @@
   // When something is worth a look.
   const HEAVY_SITE = 600 * 2 ** 20;
   const HEAVY_SHARE = 0.25;
-  const GROWTH_WINDOW = 10 * 60 * 1000;
-  const GROWTH_BYTES = 150 * 2 ** 20;
-  const GROWTH_SHARE = 0.25;
   // Busy in the background: a fifth of one core (CPU is shown as a share of
   // the whole computer, so the bar is lower on computers with more cores).
   const BUSY_CORE = 0.2;
@@ -299,30 +296,10 @@
     return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
   }
 
-  // Growth over the last GROWTH_WINDOW (or as much history as there is, once
-  // it's at least that long).
-  function growthOf(key) {
-    const hist = FzPerformance.history();
-    if (hist.length < 3) {
-      return null;
-    }
-    const now = hist.at(-1);
-    // Only while the same tabs stayed open: a site opened or given more tabs
-    // since then didn't grow, it has more to hold. (Sites only: the rest
-    // has no tabs to compare.)
-    const then = key?.startsWith("site:")
-      ? FzPerformance.steadySince(hist, x => x.tabs?.[key] ?? null, GROWTH_WINDOW)
-      : hist.find(x => x.t >= now.t - GROWTH_WINDOW) ?? hist[0];
-    if (!then || now.t - then.t < GROWTH_WINDOW * 0.9) {
-      return null;
-    }
-    const a = then.keys[key];
-    if (a == null) {
-      return null;
-    }
-    const b = now.keys[key] ?? 0;
-    return { from: a, to: b, delta: b - a, ms: now.t - then.t };
-  }
+  // A key's leak trend (FzPerformance.trend): how its lowest memory each
+  // minute moved while the same tabs stayed open, and whether that's a
+  // leak; null until there are enough minutes.
+  const growthOf = key => FzPerformance.trend(key);
 
   // ---- scan results, matched to what's open ----
 
@@ -1296,14 +1273,14 @@
     }
     for (const e of [...model.sites, ...model.rest]) {
       const g = growthOf(e.key);
-      if (g && g.delta >= GROWTH_BYTES && g.delta >= g.from * GROWTH_SHARE) {
+      if (g?.leak) {
         out.push({
           status: "serious",
           weight: g.delta * 2,
-          title: `${e.label} grew by ${bytes(g.delta)} in ${minutes(g.ms)}`,
+          title: `${e.label} keeps climbing: +${bytes(g.delta)} in ${minutes(g.ms)}, about ${bytes(g.perHour)} an hour`,
           text:
             e.group === "sites"
-              ? "A page that keeps growing usually leaks memory. Reloading it starts it fresh."
+              ? "Even its lowest memory keeps rising, so it isn't just garbage waiting to be cleaned up: usually a leak. Reloading it starts it fresh."
               : "Keep an eye on it. Free memory may give some back; closing tabs you don't need, or restarting Firefox, resets it.",
           site: e.group === "sites" ? e : null,
           actions: e.group === "sites" ? ["reload", "details"] : ["free"],
@@ -1399,7 +1376,7 @@
           h("strong", { text: "Nothing stands out" }),
           h("span", {
             class: "fz-hint",
-            text: `No site is unusually big, growing or busy${span ? ` (watched for ${span})` : ""}. Growth shows after 10 minutes of watching.`,
+            text: `No site is unusually big, growing or busy${span ? ` (watched for ${span})` : ""}. Leaks show after 10 minutes of watching.`,
           })
         )
       );
@@ -1587,8 +1564,8 @@
       badges.push(badge("serious", "Heavy", "Uses much more memory than most sites"));
     }
     const g = growthOf(e.key);
-    if (g && g.delta >= GROWTH_BYTES && g.delta >= g.from * GROWTH_SHARE) {
-      badges.push(badge("serious", `+${bytes(g.delta)}`, `Grew by ${bytes(g.delta)} in ${minutes(g.ms)}`));
+    if (g?.leak) {
+      badges.push(badge("serious", `+${bytes(g.delta)}`, `Its lowest memory rose by ${bytes(g.delta)} in ${minutes(g.ms)}, about ${bytes(g.perHour)} an hour`));
     }
     const cpu = recentCpu(e.key);
     if (cpu != null && cpu >= busyCpu()) {

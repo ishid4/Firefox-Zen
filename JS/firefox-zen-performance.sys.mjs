@@ -58,13 +58,30 @@ const HISTORY_MS = 30 * 60 * 1000;
 // While you're away: checks at most this often.
 const AWAY_INTERVAL_MS = 60 * 1000;
 const IDLE_SECONDS = 120;
-// Alerts: a site this big, or growing this much in GROWTH_MS; the same alert
+// Alerts: a site this big, or one that leaks (see isLeak); the same alert
 // again after ALERT_AGAIN_MS at the earliest.
 const ALERT_BIG = 1.5 * 2 ** 30;
-const ALERT_GROWTH = 300 * 2 ** 20;
-const ALERT_GROWTH_SHARE = 0.25;
-const GROWTH_MS = 10 * 60 * 1000;
 const ALERT_AGAIN_MS = 60 * 60 * 1000;
+// Leaks, from each minute's lowest memory (what's left after Firefox cleans
+// up: garbage makes peaks, a leak raises the low points), kept for
+// FLOORS_MS. A trend needs TREND_MIN_POINTS minutes with the same tabs.
+const MINUTE = 60 * 1000;
+const FLOORS_MS = 3 * 60 * MINUTE;
+const TREND_MIN_POINTS = 10;
+const ENVELOPE = 2;
+const TREND_POINTS = 60;
+// A leak: low points climbing steadily (Kendall's tau, how consistently
+// later minutes sit above earlier ones; a single jump that stays scores
+// about 0.5 at most), at least LEAK_PER_HOUR, LEAK_RISE in all and a
+// LEAK_SHARE of where it started. Twice as much for a tab in use (the
+// tab you're on, or one playing sound): it does more for real reasons.
+const LEAK_TAU = 0.6;
+// ...and each half of the time climbing at least this share of the pace.
+const LEAK_STEADY = 0.3;
+const LEAK_PER_HOUR = 400 * 2 ** 20;
+const LEAK_RISE = 200 * 2 ** 20;
+const LEAK_SHARE = 0.15;
+const IN_USE_FACTOR = 2;
 // Recording: the profiler's buffer (entries of 8 bytes, allocated as it
 // fills), sampling every millisecond, only in the site's own processes
 // ("pid:" thread filters: every thread there, nothing anywhere else).
@@ -231,8 +248,10 @@ function notify(topic) {
 
 // ---- the light monitor ----
 
-// Loaded tabs, by the process their page is in: pid → [{ id, title }]
-// (id: the page's outer window, the same across its own navigations).
+// Loaded tabs, by the process their page is in: pid → [{ id, title, active }]
+// (id: the page's outer window, the same across its own navigations;
+// active: the tab you're on in a window that isn't minimized, or playing
+// sound).
 function openTabs() {
   const byPid = new Map();
   for (const win of Services.wm.getEnumerator("navigator:browser")) {
@@ -246,31 +265,163 @@ function openTabs() {
         continue;
       }
       const list = byPid.get(wg.osPid) ?? [];
-      list.push({ id: wg.outerWindowId, title: tab.label });
+      // A page still loading marks its id: growth starts counting once it's
+      // loaded, not from the nearly empty page before.
+      list.push({
+        id: tab.hasAttribute("busy") ? `${wg.outerWindowId}*` : wg.outerWindowId,
+        title: tab.label,
+        active: (tab.selected && win.windowState !== win.STATE_MINIMIZED) || !!tab.soundPlaying,
+      });
       byPid.set(wg.osPid, list);
     }
   }
   return byPid;
 }
 
-// The oldest sample of the newest stretch where pick() stayed what it is
-// now (the same tabs open), going back at most `ms`; null if pick() has no
-// value now.
-export function steadySince(hist, pick, ms) {
-  const now = hist.at(-1);
-  const value = now && pick(now);
-  if (value == null) {
+// ---- leaks: each minute's low point, and the trend through them ----
+
+// Per minute: { t, procs: { pid: floor }, keys: { key: floor } }, where a
+// floor is { key, tabs, min, active }: the lowest memory of the minute,
+// which tabs were open (CHANGED if that changed within the minute) and
+// whether one was in use.
+let minutes = [];
+const CHANGED = "~";
+// key or "pid:<pid>" → trend, for the newest closed minute.
+const trends = new Map();
+
+function mergeFloors(into, now) {
+  for (const [id, x] of Object.entries(now)) {
+    const had = into[id];
+    if (!had) {
+      into[id] = { key: x.key, tabs: x.tabs, min: x.memory, active: x.active };
+      continue;
+    }
+    had.min = Math.min(had.min, x.memory);
+    had.active ||= x.active;
+    if (had.tabs !== x.tabs || had.key !== x.key) {
+      had.tabs = CHANGED;
+    }
+  }
+}
+
+// Adds a sample to its minute; true when it starts a new one (the one
+// before is complete).
+function recordMinute(t, procs, keys) {
+  const m = Math.floor(t / MINUTE) * MINUTE;
+  let cur = minutes.at(-1);
+  const closed = !!cur && cur.t !== m;
+  if (!cur || cur.t !== m) {
+    cur = { t: m, procs: {}, keys: {} };
+    minutes.push(cur);
+    while (minutes[0].t < m - FLOORS_MS) {
+      minutes.shift();
+    }
+    trends.clear();
+  }
+  mergeFloors(cur.procs, procs);
+  mergeFloors(cur.keys, keys);
+  return closed;
+}
+
+const median = arr => {
+  const a = Float64Array.from(arr).sort();
+  const mid = a.length >> 1;
+  return a.length % 2 ? a[mid] : (a[mid - 1] + a[mid]) / 2;
+};
+
+// The trend of the low points over the newest stretch of complete minutes
+// where pick(minute) had the same tabs (none loading, none opened or
+// closed), going back up to FLOORS_MS; null if that's shorter than
+// TREND_MIN_POINTS minutes. Theil–Sen (the median of every pair's slope),
+// so jumps barely move it.
+// → { from, to, delta, ms, perHour, tau, steady, inUse, leak }
+export function floorTrend(pick, list = minutes) {
+  const closed = list.slice(0, -1);
+  const last = closed.length && pick(closed.at(-1));
+  if (!last || last.tabs === CHANGED) {
     return null;
   }
-  let from = now;
-  for (let i = hist.length - 2; i >= 0 && hist[i].t >= now.t - ms; i--) {
-    if (pick(hist[i]) !== value) {
+  const stretch = [];
+  for (let i = closed.length - 1; i >= 0; i--) {
+    const x = pick(closed[i]);
+    // A gap (Performance was off, or Firefox asleep) ends it too.
+    if (!x || x.tabs !== last.tabs || x.key !== last.key || (stretch.length && stretch.at(-1).t - closed[i].t > 3 * MINUTE)) {
       break;
     }
-    from = hist[i];
+    stretch.push({ t: closed[i].t, v: x.min, active: x.active });
   }
-  return from;
+  let n = stretch.length;
+  if (n < TREND_MIN_POINTS) {
+    return null;
+  }
+  stretch.reverse();
+  // Clean-ups don't come every minute: a minute's floor is the lowest of
+  // the minutes around it (±ENVELOPE), so a page cleaned up every few
+  // minutes has a smooth floor too.
+  const raw = stretch.map(x => x.v);
+  for (let i = 0; i < n; i++) {
+    stretch[i].v = Math.min(...raw.slice(Math.max(0, i - ENVELOPE), i + ENVELOPE + 1));
+  }
+  // Pairs grow with the square: a long stretch is thinned to TREND_POINTS
+  // evenly spaced minutes (smoothed already, so little is lost).
+  if (n > TREND_POINTS) {
+    const kept = Array.from({ length: TREND_POINTS }, (_, i) => stretch[Math.round((i * (n - 1)) / (TREND_POINTS - 1))]);
+    stretch.length = 0;
+    stretch.push(...kept);
+    n = TREND_POINTS;
+  }
+  // Theil–Sen over points [a, b): the median of every pair's slope, in
+  // bytes per ms; and Kendall's score (rising pairs minus falling ones).
+  const fit = (a, b) => {
+    const m = b - a;
+    const slopes = new Float64Array((m * (m - 1)) / 2);
+    let k = 0;
+    let score = 0;
+    for (let i = a; i < b; i++) {
+      for (let j = i + 1; j < b; j++) {
+        const d = stretch[j].v - stretch[i].v;
+        slopes[k++] = d / (stretch[j].t - stretch[i].t);
+        score += Math.sign(d);
+      }
+    }
+    return { slope: median(slopes), tau: score / slopes.length };
+  };
+  const { slope, tau } = fit(0, n);
+  // A leak climbs all along; a jump that stays rises in one half only.
+  const half = n >> 1;
+  const steady = Math.min(fit(0, half).slope, fit(half, n).slope) >= slope * LEAK_STEADY;
+  const ms = stretch.at(-1).t - stretch[0].t;
+  const from = median(stretch.slice(0, 3).map(x => x.v));
+  const delta = slope * ms;
+  const trend = {
+    from,
+    to: from + delta,
+    delta,
+    ms,
+    perHour: slope * 60 * MINUTE,
+    tau,
+    steady,
+    inUse: stretch.filter(x => x.active).length * 2 >= n,
+  };
+  trend.leak = isLeak(trend);
+  return trend;
 }
+
+export function isLeak(t) {
+  const f = t.inUse ? IN_USE_FACTOR : 1;
+  return t.steady && t.tau >= LEAK_TAU && t.perHour >= LEAK_PER_HOUR * f && t.delta >= LEAK_RISE * f && t.delta >= t.from * LEAK_SHARE;
+}
+
+function cachedTrend(id, pick) {
+  if (!trends.has(id)) {
+    trends.set(id, floorTrend(pick));
+  }
+  return trends.get(id);
+}
+
+const processTrend = (pid, key) => cachedTrend(`pid:${pid}`, x => (x.procs[pid]?.key === key ? x.procs[pid] : null));
+// A site's (or Firefox's, GPU's...) trend, all its processes together.
+const keyTrend = key => cachedTrend(key, x => x.keys[key] ?? null);
 
 async function sample() {
   await (coresReady ??= countCores());
@@ -327,10 +478,11 @@ async function sample() {
   let total = 0;
   let totalCpu = 0;
   const tabsOfPid = openTabs();
-  // Which tabs each site and each site process had: growth only counts
-  // while they stay the same, so opening more tabs isn't "growing".
-  const tabs = {};
+  // For leaks: each site process and each key with the tabs it had (growth
+  // only counts while they stay the same, so opening more tabs isn't
+  // "growing") and whether one is in use.
   const procs = {};
+  const floors = {};
   for (const p of processes) {
     keys[p.key] = (keys[p.key] ?? 0) + p.memory;
     total += p.memory;
@@ -338,24 +490,29 @@ async function sample() {
       cpu[p.key] = (cpu[p.key] ?? 0) + p.cpu;
       totalCpu += p.cpu;
     }
+    p.tabs = p.group === "sites" ? tabsOfPid.get(p.pid) ?? [] : [];
+    const ids = p.tabs.map(x => x.id);
+    const active = p.tabs.some(x => x.active);
     if (p.group === "sites") {
-      const ids = (tabsOfPid.get(p.pid) ?? []).map(x => x.id);
-      p.tabs = tabsOfPid.get(p.pid) ?? [];
-      procs[p.pid] = { key: p.key, memory: p.memory, tabs: ids.join(",") };
-      (tabs[p.key] ??= []).push(...ids.map(id => `${p.pid}:${id}`));
+      procs[p.pid] = { key: p.key, memory: p.memory, tabs: ids.join(","), active };
     }
+    const f = (floors[p.key] ??= { key: p.key, memory: 0, tabs: [], active: false });
+    f.memory += p.memory;
+    f.tabs.push(...ids.map(id => `${p.pid}:${id}`));
+    f.active ||= active;
   }
-  for (const k of Object.keys(tabs)) {
-    tabs[k] = tabs[k].sort().join(",");
+  for (const f of Object.values(floors)) {
+    f.tabs = f.tabs.sort().join(",");
   }
   latest = { t, total, cpu: Math.min(100, totalCpu), processes };
-  history.push({ t, total, keys, cpu, tabs, procs });
+  history.push({ t, total, keys, cpu });
   const cutoff = t - HISTORY_MS;
   while (history.length && history[0].t < cutoff) {
     history.shift();
   }
+  const minuteDone = recordMinute(t, procs, floors);
   try {
-    checkAlerts(processes);
+    checkAlerts(processes, minuteDone);
   } catch (e) {
     console.error("Firefox-Zen Performance: alerts", e);
   }
@@ -369,7 +526,7 @@ async function sample() {
 
 // ---- alerts ----
 
-function checkAlerts(processes) {
+function checkAlerts(processes, minuteDone) {
   if (!Services.prefs.getBoolPref(PREFS.alerts, DEFAULTS.alerts) || history.length < 2) {
     return;
   }
@@ -400,24 +557,20 @@ function checkAlerts(processes) {
       });
     }
   }
-  // Growing: each process on its own (one tab, often), and only while the
-  // same tabs were open in it the whole time: new tabs aren't growth.
-  const now = history.at(-1);
+  // Leaking: each process on its own (one tab, often), once a minute,
+  // from its low points while the same tabs were open the whole time.
+  if (!minuteDone) {
+    return;
+  }
   for (const p of processes) {
     if (p.group !== "sites" || !p.site || p.private) {
       continue;
     }
-    const pick = x => (x.procs?.[p.pid]?.key === p.key ? x.procs[p.pid].tabs : null);
-    const then = steadySince(history, pick, GROWTH_MS);
-    if (!then || now.t - then.t < GROWTH_MS * 0.9) {
+    const g = processTrend(p.pid, p.key);
+    if (!g?.leak) {
       continue;
     }
-    const from = then.procs[p.pid].memory;
-    const delta = p.memory - from;
-    if (delta < ALERT_GROWTH || delta < from * ALERT_GROWTH_SHARE) {
-      continue;
-    }
-    const mins = Math.round((now.t - then.t) / 60000);
+    const mins = Math.round(g.ms / MINUTE);
     const tabs = p.tabs ?? [];
     const what =
       tabs.length === 1
@@ -427,7 +580,9 @@ function checkAlerts(processes) {
           : { title: `${p.label} keeps growing`, who: "It" };
     postAlert(`${p.key}:growing:${p.pid}`, p.memory, {
       title: what.title,
-      body: `${what.who} grew by ${fmt(delta)} in ${mins} minutes without new tabs, to ${fmt(p.memory)}. A page that keeps growing usually leaks memory; reloading it starts it fresh.`,
+      body:
+        `${what.who} kept climbing for ${mins} minutes${g.inUse ? "" : " in the background"}, by ${fmt(g.delta)} ` +
+        `(about ${fmt(g.perHour)} an hour), and doesn't come back down. That's usually a memory leak; reloading it starts it fresh.`,
     });
   }
 }
@@ -489,6 +644,8 @@ function stop() {
     timer = null;
   }
   history = [];
+  minutes = [];
+  trends.clear();
   latest = null;
   lastScan = null;
   prevScan = null;
@@ -1047,7 +1204,9 @@ export const FzPerformance = {
   SAMPLE_TOPIC,
   SCAN_TOPIC,
   HISTORY_MS,
-  steadySince,
+  // Leak trend of a key (a site, Firefox...), from its low points; null
+  // until it has had the same tabs for a while. See floorTrend.
+  trend: keyTrend,
   enabled,
   running: () => running,
   intervalMs,

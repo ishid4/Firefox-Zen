@@ -54,7 +54,7 @@ Then open `about:support`, click **Clear startup cache…**, and restart.
 | `firefox-zen.performance` | false | [Performance](#performance): the Library's Performance tab measures memory and CPU by site, extension and Firefox-Zen; off, nothing runs |
 | `firefox-zen.performance.interval` | 15 | How often Firefox is checked while Performance is on, in seconds: `5`, `15`, `30` or `60` (once a minute while you're away) |
 | `firefox-zen.performance.view.page` / `.view.sort` / `.view.tables` | | What the Performance tab remembers: the page it shows, the Sites sort (`memory`, `cpu`, `growth`) and which charts show as a table; set by the tab itself |
-| `firefox-zen.performance.alerts` | true | While Performance is on, a notification when a site goes over 1.5 GB or grows by 300 MB in 10 minutes |
+| `firefox-zen.performance.alerts` | true | While Performance is on, a notification when a site goes over 1.5 GB, or a tab's lowest memory keeps climbing (400 MB an hour or more; twice that for a tab in use) |
 | `firefox-zen.notifications.popups` | true | Bubbles above the Library button for new notifications; off, they only collect on the Notifications board |
 | `firefox-zen.notifications.stack` | 3 | How many bubbles show at once: `1`, `3` or `5` |
 | `firefox-zen.hide-sidebar-tools` | false | Hide Firefox's tools row at the bottom of the sidebar (Customize sidebar stays in the sidebar's right-click menu) |
@@ -607,11 +607,19 @@ up when you return. The bottom of the Overview says what the checks cost
 - **Alerts** (Settings → Performance, on by default): a notification on the
   Library's Notifications board when a site goes over 1.5 GB (again only if
   it grows another 512 MB, or after it went back under) or when one of its
-  processes grows by 300 MB (and a quarter) in 10 minutes with the same tabs
-  open the whole time, at most once an hour each. Opening more tabs isn't
-  growth; a process with one tab names that tab. Private sites are never
-  named. The Sites growth badge and sort also only count while a site's
-  tabs stay the same.
+  processes leaks, at most once an hour each. A leak is judged from each
+  minute's lowest memory (the lowest within ±2 minutes, kept for 3 hours):
+  garbage waiting to be cleaned up makes peaks, a leak raises the low
+  points. Over the newest stretch with the same tabs open (opening or
+  closing one, or a page still loading, starts it over), at least 10
+  minutes long, a line is fitted through them (Theil–Sen, the median of
+  every pair's slope, at most 60 points): a leak climbs at 400 MB an hour
+  or more, 200 MB and 15% in all, consistently (Kendall's tau 0.6 or more)
+  and in both halves of the stretch, so a jump that stays doesn't count.
+  A tab in use (the one you're on, or playing sound) needs twice that.
+  A process with one tab names that tab. The Sites growth badge, Growth
+  sort and tips use the same trend. Private sites are never
+  named.
 - **Sites**: one row per site, from every window, since Firefox gives each
   site its own process. Click a row for its tabs (**Show**, **Unload tabs**,
   **Reload tabs**), each with its memory and CPU. These come from the

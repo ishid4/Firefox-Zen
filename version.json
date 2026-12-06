@@ -1,8 +1,13 @@
 {
-  "version": "1.14.5",
+  "version": "1.14.6",
   "repository": "https://github.com/ishid4/Firefox-Zen",
   "branch": "main",
   "history": [
+    {
+      "version": "1.14.6",
+      "date": "2026-12-06",
+      "notes": "Leak warnings now follow a tab's lowest memory over up to 3 hours, so short jumps and normal clean-ups don't set them off.\n- Changed leak warnings to catch slow leaks, not just fast ones.\n- Changed leak warnings to ignore a jump in memory that stays.\n- Changed leak warnings to need more growth for the tab you're on or one playing sound.\n- Fixed a page that was still loading counting as growth.\n- Changed the growth badge and Growth sort on Sites to match the warnings."
+    },
     {
       "version": "1.14.5",
       "date": "2026-12-06",
