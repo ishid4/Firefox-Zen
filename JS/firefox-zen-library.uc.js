@@ -890,6 +890,9 @@
   // only decrypts it (no window). Unlocked: its tabs, draggable to other
   // spaces; tabs dropped on it move in. The header opens its window.
   const LOCKED_ROWS = [72, 55, 84, 63, 46];
+  // A window-less private space's folders folded or unfolded here:
+  // "spaceId:groupId" → folded. Its window keeps its own.
+  const privateFolds = new Map();
 
   function buildPrivateColumn(space) {
     const open = api().isUnlocked(space.id);
@@ -942,28 +945,81 @@
 
     const list = h("div", { class: "fz-lib-tabs", "data-scroll-key": `space:${space.id}` });
     if (open) {
-      const shown = tabs.filter(
-        t => !filterText || t.label.toLowerCase().includes(filterText) || t.url.toLowerCase().includes(filterText)
-      );
-      for (const t of shown) {
+      const shows = t => !filterText || t.label.toLowerCase().includes(filterText) || t.url.toLowerCase().includes(filterText);
+      const row = t =>
+        h(
+          "div",
+          {
+            class: "fz-lib-tab",
+            tabindex: "0",
+            "data-drag": "private-tab",
+            "data-index": String(t.index),
+            title: `${t.label}
+${t.url}`,
+            current: t.selected,
+            unloaded: t.tab ? !isLoaded(t.tab) : true,
+            onclick: () => {
+              close();
+              api().showPrivate(space.id, t.index);
+            },
+          },
+          h("img", { class: "fz-lib-favicon", src: t.image || DEFAULT_FAVICON, alt: "" }),
+          h("span", { class: "fz-lib-tab-label", text: t.label })
+        );
+      // Its folders (tab groups) as in its window's sidebar, and its loose
+      // tabs. Folding one here folds it in its window while that's open.
+      const seen = new Set();
+      for (const t of tabs) {
+        if (!t.group) {
+          if (shows(t)) {
+            list.append(row(t));
+          }
+          continue;
+        }
+        if (seen.has(t.group.id)) {
+          continue;
+        }
+        seen.add(t.group.id);
+        const group = t.group;
+        const members = tabs.filter(x => x.group?.id === group.id);
+        const shown = members.filter(shows);
+        if (filterText && !shown.length && !group.label.toLowerCase().includes(filterText)) {
+          continue;
+        }
+        const foldKey = `${space.id}:${group.id}`;
+        const live = members.find(x => x.tab?.group)?.tab.group ?? null;
+        const collapsed = !filterText && (live ? !!live.collapsed : (privateFolds.get(foldKey) ?? group.collapsed));
         list.append(
           h(
             "div",
             {
-              class: "fz-lib-tab",
-              tabindex: "0",
-              "data-drag": "private-tab",
-              "data-index": String(t.index),
-              title: `${t.label}\n${t.url}`,
-              current: t.selected,
-              unloaded: t.tab ? !isLoaded(t.tab) : true,
-              onclick: () => {
-                close();
-                api().showPrivate(space.id, t.index);
-              },
+              class: "fz-lib-group",
+              "data-key": `private-group:${foldKey}`,
+              collapsed,
+              "data-color": group.color,
+              style: `--fz-group-color: var(--tab-group-${group.color}, currentColor)`,
             },
-            h("img", { class: "fz-lib-favicon", src: t.image || DEFAULT_FAVICON, alt: "" }),
-            h("span", { class: "fz-lib-tab-label", text: t.label })
+            h(
+              "div",
+              {
+                class: "fz-lib-group-head",
+                title: "Click to fold",
+                onclick: e => {
+                  e.stopPropagation();
+                  if (live) {
+                    live.collapsed = !live.collapsed;
+                  } else {
+                    privateFolds.set(foldKey, !collapsed);
+                    renderBoard();
+                  }
+                },
+              },
+              h("span", { class: "fz-lib-chevron", "aria-hidden": "true" }),
+              h("span", { class: "fz-lib-folder", "aria-hidden": "true" }),
+              h("span", { class: "fz-lib-group-label", text: group.label || "Unnamed folder" }),
+              h("span", { class: "fz-lib-count", text: String(members.length) })
+            ),
+            h("div", { class: "fz-lib-group-tabs" }, ...(collapsed ? shown.filter(x => x.selected) : shown).map(row))
           )
         );
       }

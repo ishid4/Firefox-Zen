@@ -2482,7 +2482,21 @@
           Services.obs.notifyObservers(null, PRIVATE_TABS_TOPIC);
         }
       };
-      for (const type of ["TabOpen", "TabClose", "TabSelect", "TabMove", "TabAttrModified"]) {
+      // Folders too: made, renamed, recolored, folded, tabs in or out.
+      for (const type of [
+        "TabOpen",
+        "TabClose",
+        "TabSelect",
+        "TabMove",
+        "TabAttrModified",
+        "TabGrouped",
+        "TabUngrouped",
+        "TabGroupCreate",
+        "TabGroupRemoved",
+        "TabGroupCollapse",
+        "TabGroupExpand",
+        "TabGroupUpdate",
+      ]) {
         tc.addEventListener(type, notify);
       }
     }

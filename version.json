@@ -1,8 +1,13 @@
 {
-  "version": "1.14.0",
+  "version": "1.14.1",
   "repository": "https://github.com/ishid4/Firefox-Zen",
   "branch": "main",
   "history": [
+    {
+      "version": "1.14.1",
+      "date": "2026-12-06",
+      "notes": "- Fixed a private space's folders not showing in the Library of other windows.\n- Fixed a closed private space's new tab showing its address instead of New Tab.\n- Fixed stray text in the details of sites that only show inside other pages.\n- Stopped Performance from naming the site of a private tab."
+    },
     {
       "version": "1.14.0",
       "date": "2026-12-06",

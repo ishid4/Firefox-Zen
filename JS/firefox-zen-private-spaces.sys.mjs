@@ -434,11 +434,20 @@ const localImage = src => (/^(data|chrome|moz-icon|resource):/.test(src ?? "") ?
 // Tabs in the window-less snapshot, as the Library lists them.
 function snapshotTabs(entry) {
   const tabs = entry.snapshot?.tabs ?? [];
+  // Its folders (tab groups), as SessionStore keeps them.
+  const groups = new Map();
+  for (const g of entry.snapshot?.groups ?? []) {
+    groups.set(g.id, { id: g.id, label: g.name ?? "", color: g.color ?? "", collapsed: !!g.collapsed });
+  }
   return tabs.map((tab, index) => {
     const current = tab.entries[(tab.index || tab.entries.length) - 1] ?? {};
     return {
+      group: (tab.groupId && groups.get(tab.groupId)) || null,
       index,
-      label: current.title || (/^about:(blank|newtab|home|privatebrowsing)?$/.test(current.url ?? "") ? "New Tab" : current.url),
+      // A page without a title of its own is saved with its address as one.
+      label:
+        (current.title !== current.url && current.title) ||
+        (/^about:(blank|newtab|home|privatebrowsing)?$/.test(current.url ?? "") ? "New Tab" : current.url),
       url: current.url || "",
       image: localImage(tab.image),
       selected: index === (entry.snapshot.selected || 1) - 1,
@@ -478,7 +487,8 @@ export const FzPrivateSpaces = {
   spaceOfWindow: win => entryForWindow(win)[0],
 
   // The space's tabs while unlocked: { index, label, url, image, selected,
-  // tab (the <tab> while its window is open, else null) }.
+  // group ({ id, label, color, collapsed } of its folder, or null), tab (the
+  // <tab> while its window is open, else null) }.
   tabs(id) {
     const entry = unlocked.get(id);
     if (!entry) {
@@ -496,6 +506,7 @@ export const FzPrivateSpaces = {
         url: tab.linkedBrowser?.currentURI?.spec ?? "",
         image: localImage(tab.getAttribute("image")),
         selected: tab.selected,
+        group: tab.group ? { id: tab.group.id, label: tab.group.label ?? "", color: tab.group.color ?? "", collapsed: !!tab.group.collapsed } : null,
         tab,
       }));
   },

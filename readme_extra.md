@@ -185,6 +185,9 @@ rewritten every few seconds while it changes.
 - A private space's window's Library lists the other private spaces too
   (locked ones blurred, with **Unlock…**), so tabs can be dragged between
   them from there.
+- Any window's Library shows an unlocked private space's tabs in their
+  folders, as in its own window. Folding one there folds it in the space's
+  window while that's open.
 - From a private space's window, new spaces and imports are off (they'd only
   show in other windows); **Create Private Space…** still works. The downloaded files themselves are ordinary files on disk,
   not encrypted.

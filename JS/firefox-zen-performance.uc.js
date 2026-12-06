@@ -1599,7 +1599,7 @@
     const expanded = !compact && open.has(key);
     const first = e.tabs[0] ?? e.hosts[0];
     const meta = [
-      e.tabs.length ? plural(e.tabs.length, "tab") : e.hosts.length ? `inside ${[...new Set(e.hosts.map(t => hostOf(t.url)))].slice(0, 3).join(", ")}` : "no tabs",
+      e.tabs.length ? plural(e.tabs.length, "tab") : e.hosts.length ? `inside ${[...new Set(e.hosts.map(t => (t.isPrivate ? "a private tab" : hostOf(t.url))))].slice(0, 3).join(", ")}` : "no tabs",
       e.cpu != null && e.cpu >= 0.5 ? `CPU ${percent(e.cpu)}` : null,
     ]
       .filter(Boolean)
@@ -1651,11 +1651,13 @@
     return row;
   }
 
+  // A page without a host (data:, about:, file:) by its kind, not its whole address.
   const hostOf = url => {
     try {
-      return Services.io.newURI(url).host || url;
+      const uri = Services.io.newURI(url);
+      return uri.host || (uri.scheme === "data" ? "a page made by a script" : uri.scheme === "about" ? url.split(/[?#]/)[0] : `a ${uri.scheme}: page`);
     } catch {
-      return url;
+      return url.slice(0, 40);
     }
   };
 
@@ -1698,8 +1700,8 @@
     const actions = h(
       "div",
       { class: "fz-perf-actions" },
-      e.tabs.length && canUnload(e.tabs) && button(e.tabs.length > 1 ? "Unload tabs" : "Unload tab", () => unloadTabs(e.tabs), { title: "Free their memory. They stay in place and reload when you open them." }),
-      e.tabs.length && button(e.tabs.length > 1 ? "Reload tabs" : "Reload", () => reloadTabs(e.tabs), { title: "Start the pages fresh: frees memory a page kept piling up." }),
+      e.tabs.length > 0 && canUnload(e.tabs) && button(e.tabs.length > 1 ? "Unload tabs" : "Unload tab", () => unloadTabs(e.tabs), { title: "Free their memory. They stay in place and reload when you open them." }),
+      e.tabs.length > 0 && button(e.tabs.length > 1 ? "Reload tabs" : "Reload", () => reloadTabs(e.tabs), { title: "Start the pages fresh: frees memory a page kept piling up." }),
       recordButton(e)
     );
     const recorded = FzPerformance.lastRecording();
@@ -1743,30 +1745,32 @@
     const tabs = e.tabs.length ? e.tabs : e.hosts;
     if (tabs.length) {
       details.append(
-        h("div", { class: "fz-perf-detail-title", text: e.tabs.length ? "Tabs" : "Shown inside" }),
-        h(
-          "ul",
-          { class: "fz-perf-tabs-list" },
-          tabs.map(t =>
-            h(
-              "li",
-              {},
-              iconImg(t.icon, "fz-perf-icon fz-perf-icon-small"),
-              h("span", { class: "fz-perf-tab-title", text: t.title, title: t.isPrivate ? "" : t.url }),
-              t.tab.selected ? badge("good", "Open", "The tab showing in its window") : null,
-              t.audio ? badge("good", "Sound") : null,
-              ...tabUsage(t, e.tabs.length ? e.tabs : null, scanned),
-              h("button", { type: "button", class: "fz-link", text: "Show", onclick: () => showTab(t) })
+        ...[
+          h("div", { class: "fz-perf-detail-title", text: e.tabs.length ? "Tabs" : "Shown inside" }),
+          h(
+            "ul",
+            { class: "fz-perf-tabs-list" },
+            tabs.map(t =>
+              h(
+                "li",
+                {},
+                iconImg(t.icon, "fz-perf-icon fz-perf-icon-small"),
+                h("span", { class: "fz-perf-tab-title", text: t.title, title: t.isPrivate ? "" : t.url }),
+                t.tab.selected ? badge("good", "Open", "The tab showing in its window") : null,
+                t.audio ? badge("good", "Sound") : null,
+                ...tabUsage(t, e.tabs.length ? e.tabs : null, scanned),
+                h("button", { type: "button", class: "fz-link", text: "Show", onclick: () => showTab(t) })
+              )
             )
-          )
-        ),
-        // After a scan a tab shows its page alone, so tabs add up to less
-        // than the site: say why.
-        e.tabs.some(t => scanned?.tabBytes.has(t.tab)) &&
-          h("p", {
-            class: "fz-hint fz-perf-detail-note",
-            text: `A tab's memory from the scan is its page alone. The site's ${bytes(e.memory)} also counts what its ${e.pids.size > 1 ? "processes need" : "process needs"} to run (Firefox's engine, script data its pages share), so the tabs add up to less.`,
-          })
+          ),
+          // After a scan a tab shows its page alone, so tabs add up to less
+          // than the site: say why.
+          e.tabs.some(t => scanned?.tabBytes.has(t.tab)) &&
+            h("p", {
+              class: "fz-hint fz-perf-detail-note",
+              text: `A tab's memory from the scan is its page alone. The site's ${bytes(e.memory)} also counts what its ${e.pids.size > 1 ? "processes need" : "process needs"} to run (Firefox's engine, script data its pages share), so the tabs add up to less.`,
+            }),
+        ].filter(Boolean)
       );
     }
     details.append(actions);
