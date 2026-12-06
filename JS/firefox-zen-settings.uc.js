@@ -19,6 +19,7 @@
   const { FzColors } = ChromeUtils.importESModule("chrome://userscripts/content/firefox-zen-colors.sys.mjs");
   const { FzSchemeCard } = ChromeUtils.importESModule("chrome://userscripts/content/firefox-zen-scheme-card.sys.mjs");
   const { FzTabUnload } = ChromeUtils.importESModule("chrome://userscripts/content/firefox-zen-tab-unload.sys.mjs");
+  const { FzPerformance } = ChromeUtils.importESModule("chrome://userscripts/content/firefox-zen-performance.sys.mjs");
 
   // Options shown under a feature while it's on. Each reads and writes its own
   // pref; `default` is what an unset pref means to the feature's script.
@@ -200,6 +201,34 @@
     UNLOAD_BADGE,
     UNLOAD_STATUS,
   ];
+
+  // Performance (JS/firefox-zen-performance.sys.mjs and .uc.js): how often
+  // Firefox is checked while it's on, and the way to the Library tab.
+  const PERF_INTERVAL = {
+    type: "choice",
+    pref: "performance.interval",
+    default: FzPerformance.DEFAULTS.interval,
+    choices: FzPerformance.INTERVALS.map(key => ({ key, label: `${key} s` })),
+    label: "Check every",
+    hint: "Longer is lighter; shorter shows changes sooner.",
+  };
+
+  const PERF_ALERTS = {
+    type: "switch",
+    pref: "performance.alerts",
+    default: FzPerformance.DEFAULTS.alerts,
+    label: "Alerts",
+    hint: "A notification when a site gets very big (1.5 GB) or keeps growing. Private sites are never named.",
+  };
+
+  const PERF_OPEN = {
+    type: "action",
+    footer: true,
+    button: "Open Performance",
+    status: () => "Memory and CPU by site, extension and Firefox-Zen",
+    enabled: () => !!window.FirefoxZenPerformance,
+    run: () => window.FirefoxZenLibrary?.open("performance"),
+  };
 
   // Applied here (applyBorderWidth), read by theme/general.css.
   const BORDER_WIDTH = {
@@ -383,6 +412,28 @@
           preview: "unload",
           keywords: "unload discard suspend sleep memory ram inactive auto tab discard exclude whitelist about:unloads",
           options: UNLOAD_OPTIONS,
+        },
+      ],
+    },
+    {
+      id: "performance",
+      label: "Performance",
+      settings: [
+        {
+          pref: "performance",
+          default: false,
+          label: "Performance",
+          description: "See what uses memory and CPU: which sites, which extensions, and how much is Firefox-Zen itself. In the Library's Performance tab.",
+          preview: "performance",
+          keywords: "profiler memory ram cpu usage task manager slow heavy leak about:processes about:memory extension process",
+          tips: [
+            "Shows when a site is unusually big, keeps growing, or keeps the CPU busy in the background.",
+            "Scan for each tab's memory, what a site's memory is made of, and what each extension uses.",
+            "Free memory makes every process clean up; Record 10 s shows where a slow site's CPU time goes.",
+            "Measuring Firefox-Zen pauses Firefox for a moment while it counts.",
+            "Off, nothing runs. On, Firefox is checked every few seconds, a very small cost, and once a minute while you're away.",
+          ],
+          options: [PERF_INTERVAL, PERF_ALERTS, PERF_OPEN],
         },
       ],
     },
@@ -1072,6 +1123,18 @@
         mock.append(row(), row(), h("div", { class: "fz-mock-separator" }), row(), row());
         break;
       }
+      case "performance":
+        // A few bars that rise and fall, like a live meter.
+        mock.append(
+          h(
+            "div",
+            { class: "fz-mock-bars" },
+            ...[0.55, 0.85, 0.4, 0.7, 0.3, 0.6].map((v, i) =>
+              h("span", { class: "fz-mock-bar", style: `--fz-mock-v: ${v}; --fz-mock-i: ${i}` })
+            )
+          )
+        );
+        break;
       case "unload":
         // Tabs that dim one after another; the first (selected) stays.
         for (let i = 0; i < 4; i++) {

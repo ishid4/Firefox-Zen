@@ -1789,6 +1789,43 @@
   opacity: 1;
 }
 
+/* Performance: bars of a live meter, rising and falling while on */
+.fz-mock-bars {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 5px;
+  height: 100%;
+  padding: 10px 14px;
+  box-sizing: border-box;
+}
+
+.fz-mock-bar {
+  width: 9px;
+  height: calc(var(--fz-mock-v) * 100%);
+  border-radius: 3px 3px 1px 1px;
+  background: var(--fz-line);
+  transform-origin: bottom;
+  transition: background-color 0.2s ease;
+}
+
+.fz-setting[data-on] .fz-mock-bar {
+  background: var(--fz-accent);
+  animation: fz-mock-meter 2.4s ease-in-out infinite alternate;
+  animation-delay: calc(var(--fz-mock-i) * -0.4s);
+}
+
+@keyframes fz-mock-meter {
+  from { scale: 1 0.45; }
+  to { scale: 1 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fz-setting[data-on] .fz-mock-bar {
+    animation: none;
+  }
+}
+
 /* Unload tabs: the selected tab stays, the others dim one after another */
 .fz-preview-unload {
   gap: 4px;

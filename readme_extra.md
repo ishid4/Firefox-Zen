@@ -51,6 +51,10 @@ Then open `about:support`, click **Clear startup cache…**, and restart.
 | `firefox-zen.tab-unload.threshold-mb` | 200 | Windows: memory is low below this many MB of commit space (RAM + page file) free (`browser.low_commit_space_threshold_mb`, 50-16384) |
 | `firefox-zen.tab-unload.keep-pinned` / `.keep-audio` | true / true | Keep pinned tabs and tabs playing sound loaded |
 | `firefox-zen.tab-unload.exclude` | [] | Sites whose tabs never unload, subdomains and pages under them included (JSON list of hosts, or hosts with a path); in settings files, kept by Reset to defaults |
+| `firefox-zen.performance` | false | [Performance](#performance): the Library's Performance tab measures memory and CPU by site, extension and Firefox-Zen; off, nothing runs |
+| `firefox-zen.performance.interval` | 15 | How often Firefox is checked while Performance is on, in seconds: `5`, `15`, `30` or `60` (once a minute while you're away) |
+| `firefox-zen.performance.view.page` / `.view.sort` / `.view.tables` | | What the Performance tab remembers: the page it shows, the Sites sort (`memory`, `cpu`, `growth`) and which charts show as a table; set by the tab itself |
+| `firefox-zen.performance.alerts` | true | While Performance is on, a notification when a site goes over 1.5 GB or grows by 300 MB in 10 minutes |
 | `firefox-zen.hide-sidebar-tools` | false | Hide Firefox's tools row at the bottom of the sidebar (Customize sidebar stays in the sidebar's right-click menu) |
 | `firefox-zen.sidebar-urlbar` | false | Toolbar + address bar at the top of the sidebar. With "Expand sidebar on hover" it stays there and shows when the sidebar expands; otherwise it goes back to the top while the sidebar is collapsed. Also back on top while customizing the toolbar |
 | `firefox-zen.floating-urlbar` | true | Open the address bar centered, like a command bar |
@@ -559,6 +563,106 @@ While Unload tabs is on, it writes Firefox's `browser.tabs.unloadOnLowMemory`,
 `browser.tabs.min_inactive_duration_before_unload` and (Windows)
 `browser.low_commit_space_threshold_mb`; turning it off clears them back
 to Firefox's defaults. Firefox reads the inactive duration once, at startup.
+
+### Performance
+
+Settings → Performance → **Performance** adds a **Performance** tab to the
+Library: what uses memory and CPU, in plain words, instead of
+`about:processes` and `about:memory`. Off (the default) nothing runs. On,
+Firefox is checked every 15 seconds (5, 30 or 60 in Settings) with the same
+call `about:processes` makes; the last 30 minutes are kept in memory only,
+and turning it off drops them. While you're away (no input for 2 minutes,
+or every window minimized) it checks once a minute, and picks the pace back
+up when you return. The bottom of the Overview says what the checks cost
+(well under a millisecond each here).
+
+- **Overview**: how much Firefox uses (and of the computer's memory), a bar
+  of where it goes (websites, the Firefox window, extensions, graphics and
+  media, other), the last 30 minutes as a chart, and **Worth a look**: a site
+  that's much bigger than the rest, grew a lot in 10 minutes (often a leak;
+  **Reload**), or keeps the CPU busy while none of its tabs is showing or
+  playing sound (**Unload tabs**). Also the Firefox window over 1.5 GB,
+  graphics over 1.5 GB and, after a scan, an extension over 150 MB, and,
+  with Unload tabs off, 5 or more loaded tabs you haven't used for 30
+  minutes (**Unload** them, **Turn on Unload tabs**). Tips about Firefox
+  itself or graphics offer **Free memory**. Below: the biggest sites, and
+  Firefox's own processes with what each one does.
+- **Free memory** (Overview) does what `about:memory`'s *Minimize memory
+  usage* does: every process cleans up and gives back what it doesn't need
+  (pages may redraw pictures a moment later). It says how much it freed.
+- **Copy report** (Overview) copies a plain-text summary for a bug report
+  or a forum post: Firefox and Firefox-Zen versions, totals, sites, Firefox's
+  processes, extensions (after a scan) and tips. Each site lists its
+  processes and which tabs share one (with each tab's own page after a
+  scan), so nothing is counted twice. It names sites, never tab
+  titles or addresses; private sites stay unnamed.
+- **Alerts** (Settings → Performance, on by default): a notification on the
+  Library's Notifications board when a site goes over 1.5 GB (again only if
+  it grows another 512 MB, or after it went back under) or grows by 300 MB
+  (and a quarter) in 10 minutes, at most once an hour each. Private sites
+  are never named.
+- **Sites**: one row per site, from every window, since Firefox gives each
+  site its own process. Click a row for its tabs (**Show**, **Unload tabs**,
+  **Reload tabs**), each with its memory and CPU. These come from the
+  regular check, so they cost nothing extra: a tab alone in its process
+  gets that process's numbers; tabs of a site sharing one process are
+  marked *shared* and show the numbers for all of them. After a scan, the
+  memory is the tab's own page alone, so a site's tabs add up to less than
+  the site: its processes also need memory to run (Firefox's engine, script
+  data its pages share), which the site's total counts. Sites that only show inside other pages (ads, embedded
+  videos, sign-in boxes) are listed apart, with the tabs that show them.
+  Find a site by its name or one of its tabs' title or address, and sort by
+  memory, CPU or growth. The page you were on, the sort and the open tables
+  are remembered, in every window and after a restart; the search isn't.
+- **Record 10 s** (a site's row) runs Firefox's own profiler for 10 seconds,
+  only in the site's own processes, then shows how much CPU time they used,
+  on what (running scripts, styles and layout, drawing, page content,
+  cleaning up memory, network...) and its busiest scripts, extensions
+  included. **Open in Firefox Profiler** hands the recording to
+  profiler.firefox.com, the way the profiler's own button does: the page
+  gets it from this Firefox and nothing leaves the computer unless you
+  upload it there. The site may be a little slower while it records (the
+  rest of Firefox isn't recorded); it won't record while the profiler is
+  already running.
+- **Scan** reads the memory reports `about:memory` shows, from every
+  process, in a moment: each tab's own memory, what a site's memory is made
+  of (scripts, page content, styles and layout, images, video and audio,
+  extensions, Firefox's engine) and which extensions run there. A scan's
+  numbers don't update by themselves; **Scan again** does. From the second
+  scan on, a site's details also show **Since the last scan**: each part
+  that changed by 5 MB or more ("Scripts +77 MB, mostly objects and data"),
+  and removed elements still kept growing 5 MB or more as a likely leak.
+  Only the site's processes in both scans are compared, so a reloaded or
+  restarted process doesn't look like growth.
+- Click a part of a site's bar (or its name below it) for its details, in
+  plain words: Scripts splits into objects and data, compiled code, text,
+  background workers, memory already freed...; Page content shows removed
+  elements the page still keeps (flagged as a possible leak from 5 MB);
+  Styles & layout, the CSS and computed styles; Images, the biggest pictures
+  with their size and site; Extensions, each extension's scripts in the
+  site; Firefox's engine, what every process needs. Scripts, content and
+  styles also show which page or frame (embedded players, ads) uses them.
+  On the Overview, clicking Websites or Extensions in the bar opens that page.
+- Click a small trend line (a site's, or one of Firefox's processes) for a
+  bigger chart in a popup: memory and CPU over the last 30 minutes with
+  values on hover, now / lowest / highest / change and average CPU, and
+  **Unload tabs**, **Reload tabs**, **Record 10 s** (its results show in
+  the popup) and **Details** for a site. Esc, ✕ or a
+  click outside closes it.
+- Every chart has **Show as table**: its values with their times, newest
+  first, for screen readers or exact numbers.
+- **Extensions** (after a scan): each extension's own page (background,
+  popups, sidebars) and what its scripts use inside the open pages, per site;
+  Firefox's built-in ones folded apart. Memory an extension uses in a page is
+  partly counted with the page, so those numbers are the least it uses.
+- **Firefox-Zen**: **Measure** shows what Firefox-Zen takes: its scripts and
+  the data only they hold, per feature (a heap snapshot of the main process,
+  read in a worker), mods, its share of the window's interface (estimated
+  from its elements; the open Library isn't counted) and its icons. Saving
+  the snapshot pauses Firefox for a moment, longer when it uses a lot of
+  memory; the snapshot file is deleted right after.
+
+Private windows' tabs count in the totals, shown as "Private tab".
 
 ### Glance
 

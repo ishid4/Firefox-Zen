@@ -20,6 +20,9 @@
 //   day with its own Clear. Right-click a download for its link and page.
 //   Auto-retry and VirusTotal: JS/firefox-zen-download-tools.sys.mjs.
 // - Mods: built by JS/firefox-zen-mods.uc.js (window.FirefoxZenMods).
+// - Performance: built by JS/firefox-zen-performance.uc.js
+//   (window.FirefoxZenPerformance): memory and CPU by site, extension and
+//   Firefox-Zen itself.
 // - Settings: built by JS/firefox-zen-settings.uc.js (window.FirefoxZenSettings).
 // - About: built by JS/firefox-zen-about.uc.js (window.FirefoxZenAbout). While
 //   it says an update is waiting, the footer button opens on About.
@@ -62,7 +65,7 @@
 
   let root = null;
   let main = null;
-  const VIEWS = ["spaces", "history", "downloads", "notifications", "touches", "mods", "settings", "about"];
+  const VIEWS = ["spaces", "history", "downloads", "notifications", "touches", "mods", "performance", "settings", "about"];
   let view = Services.prefs.getStringPref(VIEW_PREF, "spaces");
   let filterText = "";
   let renderQueued = false;
@@ -179,7 +182,8 @@
 
   const holdsSidebar = name => name !== "settings";
   // Detours: the footer button opens the last of the other views.
-  const isDetour = name => name === "notifications" || name === "touches" || name === "mods" || name === "settings" || name === "about";
+  const isDetour = name =>
+    name === "notifications" || name === "touches" || name === "mods" || name === "performance" || name === "settings" || name === "about";
 
   function holdSidebar() {
     if (sidebarHeld) {
@@ -299,6 +303,7 @@
     cancelDrag();
     closePopover();
     stopDownloads();
+    window.FirefoxZenPerformance?.stopView();
     resizeObserver.disconnect();
     const old = root;
     root = null;
@@ -347,7 +352,7 @@
       saveViewScroll();
     }
     view = VIEWS.includes(name) ? name : "spaces";
-    // Touches, Mods, Settings and About are detours: the footer button opens the last content view.
+    // Touches, Mods, Performance, Settings and About are detours: the footer button opens the last content view.
     if (!isDetour(view)) {
       Services.prefs.setStringPref(VIEW_PREF, view);
     }
@@ -404,6 +409,7 @@
         h("div", { class: "fz-lib-rail-spacer" }),
         window.FirefoxZenTouches && nav("touches", "Touches"),
         window.FirefoxZenMods && nav("mods", "Mods"),
+        window.FirefoxZenPerformance && nav("performance", "Performance"),
         window.FirefoxZenSettings && nav("settings", "Settings"),
         window.FirefoxZenAbout && nav("about", "About"),
         h("button", {
@@ -445,6 +451,7 @@
     }
     closePopover();
     stopDownloads();
+    window.FirefoxZenPerformance?.stopView();
     if (view === "history") {
       main.replaceChildren(...buildHistoryView());
       loadHistory({ reset: true });
@@ -456,6 +463,8 @@
       main.replaceChildren(window.FirefoxZenTouches.buildView());
     } else if (view === "mods" && window.FirefoxZenMods) {
       main.replaceChildren(window.FirefoxZenMods.buildView());
+    } else if (view === "performance" && window.FirefoxZenPerformance) {
+      main.replaceChildren(window.FirefoxZenPerformance.buildView());
     } else if (view === "settings" && window.FirefoxZenSettings) {
       main.replaceChildren(window.FirefoxZenSettings.buildView());
     } else if (view === "notifications" && window.FirefoxZenNotifications) {

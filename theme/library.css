@@ -144,6 +144,10 @@
   --fz-lib-nav-icon: url("icons/extension.svg");
 }
 
+.fz-lib-nav-performance {
+  --fz-lib-nav-icon: url("icons/tool-profiler.svg");
+}
+
 /* A new download not seen yet (JS/firefox-zen-download-cue.uc.js) */
 :root[fz-download-new] .fz-lib-nav-downloads {
   position: relative;
@@ -1331,6 +1335,10 @@
 
   [data-kind="virustotal"] > & {
     --fz-notify-icon: url("icons/security-warning.svg");
+  }
+
+  [data-kind="performance"] > & {
+    --fz-notify-icon: url("icons/tool-profiler.svg");
   }
 }
 

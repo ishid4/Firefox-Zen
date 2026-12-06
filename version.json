@@ -1,8 +1,13 @@
 {
-  "version": "1.13.0",
+  "version": "1.14.0",
   "repository": "https://github.com/ishid4/Firefox-Zen",
   "branch": "main",
   "history": [
+    {
+      "version": "1.14.0",
+      "date": "2026-12-06",
+      "notes": "New Performance tab in the Library shows what uses memory and CPU, by site, extension and Firefox-Zen itself. Turn it on in Settings → Performance.\n- Added a memory overview with a 30-minute chart.\n- Added tips when a site is very big, keeps growing or keeps the CPU busy in the background.\n- Added a Sites list with each site's tabs, to unload or reload them.\n- Added each tab's memory and CPU next to it in the Sites list.\n- Added Scan for each tab's memory and what each extension uses.\n- Added details when you click a part of a site's memory, like its biggest pictures or extensions.\n- Added a bigger memory and CPU chart when you click a small graph.\n- Added Measure to see how much memory Firefox-Zen and your mods use.\n- Added Free memory to make Firefox give back memory it doesn't need.\n- Added Record 10 s to see what a slow site spends its CPU time on, and open it in the Firefox Profiler.\n- Added Record to the bigger chart, where a CPU spike shows.\n- Added what changed since the last scan to a site's details, with likely leaks marked.\n- Added buttons to the tips, like unloading tabs you haven't used for a while.\n- Added alerts when a site gets very big or keeps growing.\n- Added search and sorting to the Sites list.\n- Made Performance remember its page, sort order and open tables.\n- Added Copy report for bug reports and forums.\n- Added Show as table under every chart.\n- Made checks slow down to once a minute while you're away, and showed what they cost on the Overview."
+    },
     {
       "version": "1.13.0",
       "date": "2026-11-29",
