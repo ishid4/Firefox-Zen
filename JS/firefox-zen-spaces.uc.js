@@ -2525,15 +2525,42 @@
       true
     );
 
-    // If the sidebar re-renders its template, put the footer back right away.
-    const sidebarRoot = sidebarMain()?.shadowRoot;
-    if (sidebarRoot) {
+    // If the sidebar re-renders its template, put the footer back right away;
+    // and once it draws its wrapper (vertical tabs turned on, as the first-run
+    // setup does), move the footer there from the fallback in #vertical-tabs.
+    let watchedRoot = null;
+    const misplaced = root => !!barEl && (!barEl.isConnected || (barEl.getRootNode() !== root && !!root.querySelector(".wrapper")));
+    const watchSidebar = () => {
+      const root = sidebarMain()?.shadowRoot;
+      if (!root || root === watchedRoot) {
+        return;
+      }
+      watchedRoot = root;
       new MutationObserver(() => {
-        if (enabled() && barEl && !barEl.isConnected) {
+        if (enabled() && misplaced(root)) {
           renderBar();
         }
-      }).observe(sidebarRoot, { childList: true, subtree: true });
+      }).observe(root, { childList: true, subtree: true });
+      if (enabled() && misplaced(root)) {
+        renderBar();
+      }
+    };
+    watchSidebar();
+    // <sidebar-main> may only appear once vertical tabs are on.
+    // (It's created a moment after the pref changes: a few tries.)
+    const layoutObserver = { observe: () => [0, 300, 1000, 3000].forEach(ms => setTimeout(watchSidebar, ms)) };
+    for (const pref of ["sidebar.revamp", "sidebar.verticalTabs"]) {
+      Services.prefs.addObserver(pref, layoutObserver);
     }
+    window.addEventListener(
+      "unload",
+      () => {
+        for (const pref of ["sidebar.revamp", "sidebar.verticalTabs"]) {
+          Services.prefs.removeObserver(pref, layoutObserver);
+        }
+      },
+      { once: true }
+    );
 
     // Pref observers match by prefix: this one also covers LIST_PREF.
     Services.prefs.addObserver(ENABLED_PREF, prefObserver);

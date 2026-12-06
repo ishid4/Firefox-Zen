@@ -231,6 +231,47 @@ function notify(topic) {
 
 // ---- the light monitor ----
 
+// Loaded tabs, by the process their page is in: pid → [{ id, title }]
+// (id: the page's outer window, the same across its own navigations).
+function openTabs() {
+  const byPid = new Map();
+  for (const win of Services.wm.getEnumerator("navigator:browser")) {
+    if (win.closed || !win.gBrowser) {
+      continue;
+    }
+    for (const tab of win.gBrowser.tabs) {
+      const bc = tab.linkedBrowser?.browsingContext;
+      const wg = bc?.currentWindowGlobal;
+      if (!wg || !(wg.osPid > 0)) {
+        continue;
+      }
+      const list = byPid.get(wg.osPid) ?? [];
+      list.push({ id: wg.outerWindowId, title: tab.label });
+      byPid.set(wg.osPid, list);
+    }
+  }
+  return byPid;
+}
+
+// The oldest sample of the newest stretch where pick() stayed what it is
+// now (the same tabs open), going back at most `ms`; null if pick() has no
+// value now.
+export function steadySince(hist, pick, ms) {
+  const now = hist.at(-1);
+  const value = now && pick(now);
+  if (value == null) {
+    return null;
+  }
+  let from = now;
+  for (let i = hist.length - 2; i >= 0 && hist[i].t >= now.t - ms; i--) {
+    if (pick(hist[i]) !== value) {
+      break;
+    }
+    from = hist[i];
+  }
+  return from;
+}
+
 async function sample() {
   await (coresReady ??= countCores());
   let begun = hrNow();
@@ -285,6 +326,11 @@ async function sample() {
   const cpu = {};
   let total = 0;
   let totalCpu = 0;
+  const tabsOfPid = openTabs();
+  // Which tabs each site and each site process had: growth only counts
+  // while they stay the same, so opening more tabs isn't "growing".
+  const tabs = {};
+  const procs = {};
   for (const p of processes) {
     keys[p.key] = (keys[p.key] ?? 0) + p.memory;
     total += p.memory;
@@ -292,9 +338,18 @@ async function sample() {
       cpu[p.key] = (cpu[p.key] ?? 0) + p.cpu;
       totalCpu += p.cpu;
     }
+    if (p.group === "sites") {
+      const ids = (tabsOfPid.get(p.pid) ?? []).map(x => x.id);
+      p.tabs = tabsOfPid.get(p.pid) ?? [];
+      procs[p.pid] = { key: p.key, memory: p.memory, tabs: ids.join(",") };
+      (tabs[p.key] ??= []).push(...ids.map(id => `${p.pid}:${id}`));
+    }
+  }
+  for (const k of Object.keys(tabs)) {
+    tabs[k] = tabs[k].sort().join(",");
   }
   latest = { t, total, cpu: Math.min(100, totalCpu), processes };
-  history.push({ t, total, keys, cpu });
+  history.push({ t, total, keys, cpu, tabs, procs });
   const cutoff = t - HISTORY_MS;
   while (history.length && history[0].t < cutoff) {
     history.shift();
@@ -329,9 +384,6 @@ function checkAlerts(processes) {
     e.private &&= p.private;
     sites.set(p.key, e);
   }
-  const now = history.at(-1);
-  const then = history.find(x => x.t >= now.t - GROWTH_MS) ?? history[0];
-  const longEnough = now.t - then.t >= GROWTH_MS * 0.9;
   for (const [key, e] of sites) {
     if (e.private) {
       continue;
@@ -347,14 +399,36 @@ function checkAlerts(processes) {
         body: "Much more than most sites. Unloading or reloading its tabs frees it; Performance shows which tabs.",
       });
     }
-    const from = then.keys[key];
-    const delta = e.memory - (from ?? 0);
-    if (longEnough && from != null && delta >= ALERT_GROWTH && delta >= from * ALERT_GROWTH_SHARE) {
-      postAlert(`${key}:growing`, e.memory, {
-        title: `${e.label} keeps growing`,
-        body: `It grew by ${fmt(delta)} in ${Math.round((now.t - then.t) / 60000)} minutes, to ${fmt(e.memory)}. A page that keeps growing usually leaks memory; reloading it starts it fresh.`,
-      });
+  }
+  // Growing: each process on its own (one tab, often), and only while the
+  // same tabs were open in it the whole time: new tabs aren't growth.
+  const now = history.at(-1);
+  for (const p of processes) {
+    if (p.group !== "sites" || !p.site || p.private) {
+      continue;
     }
+    const pick = x => (x.procs?.[p.pid]?.key === p.key ? x.procs[p.pid].tabs : null);
+    const then = steadySince(history, pick, GROWTH_MS);
+    if (!then || now.t - then.t < GROWTH_MS * 0.9) {
+      continue;
+    }
+    const from = then.procs[p.pid].memory;
+    const delta = p.memory - from;
+    if (delta < ALERT_GROWTH || delta < from * ALERT_GROWTH_SHARE) {
+      continue;
+    }
+    const mins = Math.round((now.t - then.t) / 60000);
+    const tabs = p.tabs ?? [];
+    const what =
+      tabs.length === 1
+        ? { title: `${tabs[0].title || p.label} keeps growing`, who: `This ${p.label} tab` }
+        : tabs.length
+          ? { title: `${p.label} keeps growing`, who: `Its ${tabs.length} tabs` }
+          : { title: `${p.label} keeps growing`, who: "It" };
+    postAlert(`${p.key}:growing:${p.pid}`, p.memory, {
+      title: what.title,
+      body: `${what.who} grew by ${fmt(delta)} in ${mins} minutes without new tabs, to ${fmt(p.memory)}. A page that keeps growing usually leaks memory; reloading it starts it fresh.`,
+    });
   }
 }
 
@@ -973,6 +1047,7 @@ export const FzPerformance = {
   SAMPLE_TOPIC,
   SCAN_TOPIC,
   HISTORY_MS,
+  steadySince,
   enabled,
   running: () => running,
   intervalMs,
@@ -1082,6 +1157,13 @@ export const FzPerformance = {
       });
   },
   openRecording,
+  // Drops the recording (and the profile it keeps in memory).
+  clearRecording() {
+    if (lastRecording) {
+      lastRecording = null;
+      notify(SCAN_TOPIC);
+    }
+  },
 
   measureScripts() {
     measuring ??= runMeasureScripts()

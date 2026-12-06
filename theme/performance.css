@@ -337,6 +337,12 @@
   flex: 1;
 }
 
+/* Buttons keep their one line: the text beside them wraps instead. */
+.fz-perf-toolbar > button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 .fz-perf-list {
   display: flex;
   flex-direction: column;

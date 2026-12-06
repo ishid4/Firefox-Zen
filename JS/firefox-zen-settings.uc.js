@@ -20,6 +20,7 @@
   const { FzSchemeCard } = ChromeUtils.importESModule("chrome://userscripts/content/firefox-zen-scheme-card.sys.mjs");
   const { FzTabUnload } = ChromeUtils.importESModule("chrome://userscripts/content/firefox-zen-tab-unload.sys.mjs");
   const { FzPerformance } = ChromeUtils.importESModule("chrome://userscripts/content/firefox-zen-performance.sys.mjs");
+  const { FzNotifications } = ChromeUtils.importESModule("chrome://userscripts/content/firefox-zen-notifications.sys.mjs");
 
   // Options shown under a feature while it's on. Each reads and writes its own
   // pref; `default` is what an unset pref means to the feature's script.
@@ -230,6 +231,36 @@
     run: () => window.FirefoxZenLibrary?.open("performance"),
   };
 
+  // Notifications (JS/firefox-zen-notifications.sys.mjs and .uc.js): how many
+  // bubbles show at once, a sample to see them, and the way to the board.
+  const NOTIFY_STACK = {
+    type: "choice",
+    pref: "notifications.stack",
+    default: FzNotifications.DEFAULTS.stack,
+    choices: FzNotifications.STACKS.map(key => ({ key, label: key })),
+    label: "Show at once",
+    hint: "The newest stay on top of the Library button; the rest wait on the Notifications page.",
+  };
+
+  const NOTIFY_SAMPLE = {
+    type: "action",
+    button: "Send a sample",
+    label: "Try it",
+    status: () => "",
+    enabled: () => true,
+    hint: "Each one is a different kind: info, warning, alert. Send a few to see them stack.",
+    run: () => FzNotifications.sendSample(),
+  };
+
+  const NOTIFY_OPEN = {
+    type: "action",
+    footer: true,
+    button: "Open Notifications",
+    status: () => "Everything Firefox-Zen has told you",
+    enabled: () => true,
+    run: () => window.FirefoxZenLibrary?.open("notifications"),
+  };
+
   // Applied here (applyBorderWidth), read by theme/general.css.
   const BORDER_WIDTH = {
     type: "number",
@@ -434,6 +465,25 @@
             "Off, nothing runs. On, Firefox is checked every few seconds, a very small cost, and once a minute while you're away.",
           ],
           options: [PERF_INTERVAL, PERF_ALERTS, PERF_OPEN],
+        },
+      ],
+    },
+    {
+      id: "notifications",
+      label: "Notifications",
+      settings: [
+        {
+          pref: "notifications.popups",
+          default: FzNotifications.DEFAULTS.popups,
+          label: "Pop-ups",
+          description: "New notifications pop up above the Library button. Off, they still collect on the Library's Notifications page.",
+          preview: "notifications",
+          keywords: "notification notifications alert alerts popup pop-up bubble toast badge stack updates virustotal sample test",
+          tips: [
+            "Click one to open Notifications; × dismisses it.",
+            "Updates, VirusTotal detections and Performance alerts all show here.",
+          ],
+          options: [NOTIFY_STACK, NOTIFY_SAMPLE, NOTIFY_OPEN],
         },
       ],
     },
@@ -1123,6 +1173,29 @@
         mock.append(row(), row(), h("div", { class: "fz-mock-separator" }), row(), row());
         break;
       }
+      case "notifications":
+        // Bubbles that pop up one above another over the footer's first
+        // button (the Library).
+        mock.append(
+          h(
+            "div",
+            { class: "fz-mock-body" },
+            h(
+              "div",
+              { class: "fz-mock-side fz-mock-spaces-side" },
+              h("span"),
+              h("span"),
+              h("div", { class: "fz-mock-spaces-bar" }, h("i"), h("i"), h("i"))
+            ),
+            h("div", { class: "fz-mock-page" })
+          ),
+          h(
+            "div",
+            { class: "fz-mock-bubbles" },
+            ...[2, 1, 0].map(i => h("i", { style: `--fz-mock-i: ${i}` }))
+          )
+        );
+        break;
       case "performance":
         // A few bars that rise and fall, like a live meter.
         mock.append(

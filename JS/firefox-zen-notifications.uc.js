@@ -15,9 +15,10 @@
 //   VirusTotal report, Downloads);
 // - a count on the spaces footer's Library button while some are unread
 //   (also on the collapsed sidebar), and on the board's rail button;
-// - a bubble above the Library button for the newest unread one (expanded
-//   sidebar only, theme/spaces-footer.css). Clicking it opens the board, its
-//   × marks that one read.
+// - bubbles above the Library button for the newest unread ones, stacked
+//   (expanded sidebar only, theme/spaces-footer.css): up to 1, 3 or 5, and
+//   none with pop-ups off (Settings → Notifications). Clicking one opens the
+//   board, its × marks that one read.
 // While some are unread, the Library button opens on the board.
 
 (function () {
@@ -222,7 +223,11 @@
     document.querySelector("sidebar-main")?.shadowRoot?.getElementById("fz-spaces-bar") ??
     document.getElementById("fz-spaces-bar");
 
-  let bubble = null;
+  // The bubbles above the Library button, and each one by id, kept across
+  // syncs so its entrance plays once.
+  let stack = null;
+  const bubbles = new Map();
+  const signature = n => JSON.stringify([n.title, n.body, n.level, n.kind]);
 
   function syncBadges() {
     const count = FzNotifications.unreadCount();
@@ -252,22 +257,58 @@
     syncBubble(footer, library);
   }
 
+  // The newest unread ones, stacked (newest nearest the button), as many as
+  // Settings → Notifications allows; "N more" above them for the rest.
   function syncBubble(footer, library) {
-    const n = FzNotifications.latestUnread();
-    const show = !!library && !!n && !window.FirefoxZenLibrary?.isOpen();
-    if (!show || bubble?.dataset.id !== n.id) {
-      bubble?.remove();
-      bubble = null;
+    const unread = FzNotifications.list().filter(n => !n.read);
+    // Also while the Library is open (it sits beside the sidebar): its
+    // Notifications page marks them read, which takes them away.
+    const show = !!library && FzNotifications.popups();
+    const shown = show ? unread.slice(0, FzNotifications.stackSize()) : [];
+    for (const [id, node] of bubbles) {
+      const n = shown.find(x => x.id === id);
+      if (!n || node.dataset.signature !== signature(n)) {
+        node.remove();
+        bubbles.delete(id);
+      }
     }
-    if (!show) {
+    if (!shown.length) {
+      stack?.remove();
+      stack = null;
       return;
     }
-    if (!bubble) {
-      bubble = buildBubble(footer.ownerDocument, n);
+    const doc = footer.ownerDocument;
+    if (!stack) {
+      stack = doc.createElementNS(HTML_NS, "div");
+      stack.className = "fz-notify-stack";
+    }
+    const nodes = shown.map(n => {
+      let node = bubbles.get(n.id);
+      if (!node) {
+        node = buildBubble(doc, n);
+        bubbles.set(n.id, node);
+      }
+      return node;
+    });
+    const rest = unread.length - shown.length;
+    let more = stack.querySelector(".fz-notify-more");
+    if (rest > 0) {
+      if (!more) {
+        more = doc.createElementNS(HTML_NS, "button");
+        more.type = "button";
+        more.className = "fz-notify-more";
+        more.addEventListener("click", () => window.FirefoxZenLibrary?.open("notifications"));
+      }
+      more.textContent = `${rest} more`;
+    }
+    const wanted = [rest > 0 && more, ...nodes.reverse()].filter(Boolean);
+    // Only moved when the order changed: moving one would replay its entrance.
+    if (wanted.length !== stack.children.length || wanted.some((node, i) => stack.children[i] !== node)) {
+      stack.replaceChildren(...wanted);
     }
     // The footer is rebuilt with the spaces, so it's added again on each sync.
-    if (bubble.parentNode !== footer) {
-      footer.append(bubble);
+    if (stack.parentNode !== footer) {
+      footer.append(stack);
     }
   }
 
@@ -285,15 +326,15 @@
     const node = el("div", "fz-notify-bubble");
     node.dataset.id = n.id;
     node.dataset.level = n.level;
+    node.dataset.signature = signature(n);
     node.setAttribute("role", "status");
-    node.title = "Open Notifications";
+    node.title = n.body ? `${n.body}\nClick to open Notifications` : "Open Notifications";
     // Its entrance plays once, not again each time the footer is rebuilt.
     node.addEventListener("animationend", () => node.setAttribute("fz-shown", ""), { once: true });
-    const more = FzNotifications.unreadCount() - 1;
     const text = el("div", "fz-notify-bubble-text");
     text.append(
       el("strong", null, n.title),
-      el("span", null, more > 0 ? `and ${more} more` : n.kind === "update" ? "Click to see what's new" : "Click to see it")
+      el("span", null, n.kind === "update" ? "Click to see what's new" : n.body || "Click to see it")
     );
     const close = el("button", "fz-notify-bubble-close");
     close.type = "button";
@@ -334,6 +375,11 @@
     },
   };
   Services.obs.addObserver(observer, FzNotifications.TOPIC);
+  // Settings → Notifications.
+  const prefObserver = { observe: () => syncBadges() };
+  for (const pref of Object.values(FzNotifications.PREFS)) {
+    Services.prefs.addObserver(pref, prefObserver);
+  }
   // The footer is rebuilt with the spaces.
   window.addEventListener("FzSpacesChanged", syncBadges);
   // The Library opening or closing hides or shows the bubble.
@@ -349,6 +395,9 @@
     "unload",
     () => {
       Services.obs.removeObserver(observer, FzNotifications.TOPIC);
+      for (const pref of Object.values(FzNotifications.PREFS)) {
+        Services.prefs.removeObserver(pref, prefObserver);
+      }
       window.removeEventListener("FzSpacesChanged", syncBadges);
       pressed.disconnect();
     },

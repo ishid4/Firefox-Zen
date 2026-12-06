@@ -307,12 +307,15 @@
       return null;
     }
     const now = hist.at(-1);
-    const since = now.t - GROWTH_WINDOW;
-    const then = hist.find(x => x.t >= since) ?? hist[0];
-    if (now.t - then.t < GROWTH_WINDOW * 0.9) {
+    // Only while the same tabs stayed open: a site opened or given more tabs
+    // since then didn't grow, it has more to hold. (Sites only: the rest
+    // has no tabs to compare.)
+    const then = key?.startsWith("site:")
+      ? FzPerformance.steadySince(hist, x => x.tabs?.[key] ?? null, GROWTH_WINDOW)
+      : hist.find(x => x.t >= now.t - GROWTH_WINDOW) ?? hist[0];
+    if (!then || now.t - then.t < GROWTH_WINDOW * 0.9) {
       return null;
     }
-    // A site opened since then didn't grow: it's new.
     const a = then.keys[key];
     if (a == null) {
       return null;
@@ -1847,6 +1850,31 @@
     const orphans = (b.items.content?.orphans ?? 0) - (a.items.content?.orphans ?? 0);
     const leak = orphans >= CHANGE_MIN;
     const total = Object.values(b.parts).reduce((x, y) => x + y, 0) - Object.values(a.parts).reduce((x, y) => x + y, 0);
+    // Per tab: its page in both scans (same process, same window), or new.
+    const pageIn = (scan, t) => scan.processes.get(t.pid)?.windows?.get(t.outerId)?.bytes;
+    let newTabs = 0;
+    let topTab = null;
+    for (const t of e.tabs) {
+      const before = pids.includes(t.pid) ? pageIn(prev, t) : undefined;
+      const after = pageIn(scanned.scan, t);
+      if (after == null) {
+        continue;
+      }
+      if (before == null) {
+        newTabs++;
+      } else if (!topTab || after - before > topTab.d) {
+        topTab = { t, d: after - before };
+      }
+    }
+    const growthNote = () => {
+      if (newTabs) {
+        return `It grew ${bytes(total)} in between, with ${plural(newTabs, "new tab")} since: new tabs need their own memory.`;
+      }
+      if (topTab && topTab.d >= 50 * 1024 * 1024 && e.tabs.length > 1) {
+        return `It grew ${bytes(total)} in between, ${bytes(topTab.d)} of it in ${topTab.t.isPrivate ? "a private tab" : `“${topTab.t.title}”`}. If it keeps growing while you aren't doing more on it, reloading that tab frees it.`;
+      }
+      return `It grew ${bytes(total)} in between. If it keeps growing while you aren't doing more on it, reloading frees it.`;
+    };
     box.append(title);
     if (!changes.length && !leak) {
       box.append(h("p", { class: "fz-hint", text: `Hardly anything changed (${signed(total)}).` }));
@@ -1877,7 +1905,7 @@
               text: "Removed elements still kept grew: the page is probably leaking memory. Reloading it frees that.",
             })
           : total >= 50 * 1024 * 1024 &&
-              h("p", { class: "fz-hint fz-perf-change-note", text: `It grew ${bytes(total)} in between. If it keeps growing while you aren't doing more on it, reloading frees it.` }),
+              h("p", { class: "fz-hint fz-perf-change-note", text: growthNote() }),
       ].filter(Boolean)
     );
     return box;
@@ -1968,6 +1996,9 @@
         { class: "fz-perf-actions" },
         button("Open in Firefox Profiler", openRecording, {
           title: "Every detail of the recording, in profiler.firefox.com. The recording stays on your computer unless you choose to upload it there.",
+        }),
+        button("Remove", () => FzPerformance.clearRecording(), {
+          title: "Removes this recording and frees the memory it keeps.",
         })
       )
     );

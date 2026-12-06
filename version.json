@@ -1,8 +1,13 @@
 {
-  "version": "1.14.1",
+  "version": "1.14.5",
   "repository": "https://github.com/ishid4/Firefox-Zen",
   "branch": "main",
   "history": [
+    {
+      "version": "1.14.5",
+      "date": "2026-12-06",
+      "notes": "Notifications now stack above the Library button and have their own section in Settings.\n- Added Settings → Notifications to turn pop-ups off, pick how many show at once and send a sample.\n- Changed pop-ups to stack, newest at the bottom, each with its own ×.\n- Changed pop-ups to also show while the Library is open.\n- Added Remove to a site's Performance recording.\n- Fixed opening more tabs of a site counting as the site growing.\n- Changed growth warnings to name the tab that grew when they can.\n- Fixed the spaces bar staying at the top after setup turned on vertical tabs.\n- Fixed Scan again breaking onto two lines on the Extensions page."
+    },
     {
       "version": "1.14.1",
       "date": "2026-12-06",

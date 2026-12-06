@@ -55,6 +55,8 @@ Then open `about:support`, click **Clear startup cache…**, and restart.
 | `firefox-zen.performance.interval` | 15 | How often Firefox is checked while Performance is on, in seconds: `5`, `15`, `30` or `60` (once a minute while you're away) |
 | `firefox-zen.performance.view.page` / `.view.sort` / `.view.tables` | | What the Performance tab remembers: the page it shows, the Sites sort (`memory`, `cpu`, `growth`) and which charts show as a table; set by the tab itself |
 | `firefox-zen.performance.alerts` | true | While Performance is on, a notification when a site goes over 1.5 GB or grows by 300 MB in 10 minutes |
+| `firefox-zen.notifications.popups` | true | Bubbles above the Library button for new notifications; off, they only collect on the Notifications board |
+| `firefox-zen.notifications.stack` | 3 | How many bubbles show at once: `1`, `3` or `5` |
 | `firefox-zen.hide-sidebar-tools` | false | Hide Firefox's tools row at the bottom of the sidebar (Customize sidebar stays in the sidebar's right-click menu) |
 | `firefox-zen.sidebar-urlbar` | false | Toolbar + address bar at the top of the sidebar. With "Expand sidebar on hover" it stays there and shows when the sidebar expands; otherwise it goes back to the top while the sidebar is collapsed. Also back on top while customizing the toolbar |
 | `firefox-zen.floating-urlbar` | true | Open the address bar centered, like a command bar |
@@ -259,9 +261,12 @@ partial `.part` file and the empty placeholder Firefox made for it.
 **Notifications**: a board of what Firefox-Zen has to tell you, newest first
 and grouped by day: a new version (opens About) and a file VirusTotal flags
 (opens its report; **Show in Downloads**). While some are unread the Library
-button shows their count, even with the sidebar collapsed, a bubble above it
-shows the newest one (expanded sidebar; × dismisses it), and the button opens
-the Library on the board. Opening the board marks them read; new ones stay
+button shows their count, even with the sidebar collapsed, bubbles stacked
+above it show the newest ones (expanded sidebar, newest at the bottom, up to
+1, 3 or 5 with "N more" above them; × dismisses one), and the button opens
+the Library on the board. **Settings → Notifications** turns the bubbles off
+(they still collect on the board), sets how many show at once, and **Send a
+sample** sends an info, warning or alert sample in turn (kept in memory only). Opening the board marks them read; new ones stay
 highlighted while it's open. **Clear read** and **Clear all** tidy it, × removes
 one. They're kept in `chrome/.firefox-zen/notifications.json`, except a
 private space's detection, which names nothing from the space and is kept in
@@ -601,9 +606,12 @@ up when you return. The bottom of the Overview says what the checks cost
   titles or addresses; private sites stay unnamed.
 - **Alerts** (Settings → Performance, on by default): a notification on the
   Library's Notifications board when a site goes over 1.5 GB (again only if
-  it grows another 512 MB, or after it went back under) or grows by 300 MB
-  (and a quarter) in 10 minutes, at most once an hour each. Private sites
-  are never named.
+  it grows another 512 MB, or after it went back under) or when one of its
+  processes grows by 300 MB (and a quarter) in 10 minutes with the same tabs
+  open the whole time, at most once an hour each. Opening more tabs isn't
+  growth; a process with one tab names that tab. Private sites are never
+  named. The Sites growth badge and sort also only count while a site's
+  tabs stay the same.
 - **Sites**: one row per site, from every window, since Firefox gives each
   site its own process. Click a row for its tabs (**Show**, **Unload tabs**,
   **Reload tabs**), each with its memory and CPU. These come from the
@@ -626,7 +634,7 @@ up when you return. The bottom of the Overview says what the checks cost
   gets it from this Firefox and nothing leaves the computer unless you
   upload it there. The site may be a little slower while it records (the
   rest of Firefox isn't recorded); it won't record while the profiler is
-  already running.
+  already running. **Remove** drops the recording.
 - **Scan** reads the memory reports `about:memory` shows, from every
   process, in a moment: each tab's own memory, what a site's memory is made
   of (scripts, page content, styles and layout, images, video and audio,
@@ -636,7 +644,8 @@ up when you return. The bottom of the Overview says what the checks cost
   that changed by 5 MB or more ("Scripts +77 MB, mostly objects and data"),
   and removed elements still kept growing 5 MB or more as a likely leak.
   Only the site's processes in both scans are compared, so a reloaded or
-  restarted process doesn't look like growth.
+  restarted process doesn't look like growth. The note under it says which
+  tab grew most, or that new tabs were opened in between.
 - Click a part of a site's bar (or its name below it) for its details, in
   plain words: Scripts splits into objects and data, compiled code, text,
   background workers, memory already freed...; Page content shows removed

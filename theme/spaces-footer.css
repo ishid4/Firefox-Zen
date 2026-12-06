@@ -405,21 +405,59 @@
   }
 }
 
-/* The newest unread one in a bubble above the Library button, until it's
- * dismissed or the board is opened */
+/* The newest unread ones in bubbles stacked above the Library button
+ * (newest at the bottom), until they're dismissed or the board is opened */
 #fz-spaces-bar {
   position: relative;
 }
 
-.fz-notify-bubble {
+.fz-notify-stack {
   position: absolute;
   inset-inline-start: 6px;
   bottom: calc(100% + 2px);
   z-index: 2;
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: calc(100% - 12px);
+  pointer-events: none;
+
+  > * {
+    pointer-events: auto;
+  }
+
+  /* Only the one nearest the button points at it */
+  > .fz-notify-bubble:not(:last-child)::after {
+    display: none;
+  }
+}
+
+/* "2 more": the rest are on the board */
+.fz-notify-more {
+  appearance: none;
+  margin: 0;
+  padding: 2px 9px;
+  border: none;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fz-accent) 85%, black);
+  color: var(--fz-accent-text, white);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+  font: menu;
+  font-size: 0.92em;
+  cursor: pointer;
+
+  &:hover {
+    filter: brightness(1.08);
+  }
+}
+
+.fz-notify-bubble {
+  position: relative;
+  display: flex;
   align-items: center;
   gap: 8px;
-  max-width: calc(100% - 12px);
+  max-width: 100%;
   box-sizing: border-box;
   padding: 7px 6px 7px 10px;
   border-radius: 10px;

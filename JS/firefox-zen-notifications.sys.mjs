@@ -29,6 +29,23 @@ const TOPIC = "firefox-zen-notifications-changed";
 const MAX = 100;
 const LEVELS = ["info", "warning", "danger"];
 
+// Settings → Notifications: the bubbles above the Library button (on by
+// default), and how many of them show at once.
+export const PREFS = {
+  popups: "firefox-zen.notifications.popups",
+  stack: "firefox-zen.notifications.stack",
+};
+export const DEFAULTS = { popups: true, stack: "3" };
+export const STACKS = ["1", "3", "5"];
+
+// What Send a sample sends, one after another.
+const SAMPLES = [
+  { level: "info", title: "This is a sample notification", body: "New notifications show here and on the Library's Notifications page." },
+  { level: "warning", title: "A sample warning", body: "Warnings, like a site using a lot of memory, look like this." },
+  { level: "danger", title: "A sample alert", body: "Serious ones, like a download flagged by VirusTotal, look like this." },
+];
+let sampleCount = 0;
+
 const log = e => console.error("firefox-zen-notifications:", e);
 const text = (v, max = 500) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
@@ -113,7 +130,24 @@ function changed() {
 
 export const FzNotifications = {
   TOPIC,
+  PREFS,
+  DEFAULTS,
+  STACKS,
   ready,
+
+  popups: () => Services.prefs.getBoolPref(PREFS.popups, DEFAULTS.popups),
+  // How many bubbles show at once.
+  stackSize() {
+    const s = Services.prefs.getStringPref(PREFS.stack, DEFAULTS.stack);
+    return Number(STACKS.includes(s) ? s : DEFAULTS.stack);
+  },
+
+  // A sample, to see how notifications look: info, warning and alert in
+  // turn. In memory only, like a private one.
+  sendSample() {
+    const s = SAMPLES[sampleCount++ % SAMPLES.length];
+    return this.add({ ...s, id: `sample:${Date.now()}:${sampleCount}`, kind: "sample", private: true });
+  },
 
   // Newest first.
   list: () => sorted().map(n => ({ ...n })),
