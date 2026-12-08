@@ -1,8 +1,14 @@
 {
-  "version": "1.14.6",
+  "version": "1.15.0",
   "repository": "https://github.com/ishid4/Firefox-Zen",
   "branch": "main",
   "history": [
+    {
+      "version": "1.15.0",
+      "date": "2026-12-08",
+      "firefox": "162.0",
+      "notes": "About now shows which Firefox this version was tested on, next to the Firefox you have. This one is tested on Firefox 162.\n- Added the tested Firefox to About, with a warning when yours is newer.\n- Added the tested Firefox to each release in Version history.\n- Fixed the tab menu opened from the Library sometimes showing blank items.\n- Fixed Move to Space and Never unload keeping Firefox from finishing its tab menu setup."
+    },
     {
       "version": "1.14.6",
       "date": "2026-12-06",

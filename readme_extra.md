@@ -305,8 +305,13 @@ A new version is released on `main` by raising `version` in `version.json`
 and adding its entry at the top of `history`:
 
 ```json
-{ "version": "1.2.0", "date": "2026-12-01", "notes": "- Added …\n- Fixed …" }
+{ "version": "1.2.0", "date": "2026-12-01", "firefox": "162.0", "notes": "- Added …\n- Fixed …" }
 ```
+
+`firefox` is the Firefox version the release was tested on. About shows it
+next to the Firefox that's running, marked **Tested** when the major versions
+match and **Not tested yet** when Firefox is newer; Version history shows it
+on each release that has one.
 
 `notes` is a short bullet list (one `- ` line per change), with a sentence
 or two before it for an important release; see `CLAUDE.md`, Release notes.

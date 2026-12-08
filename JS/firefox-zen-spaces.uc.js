@@ -2199,6 +2199,14 @@
     if (!tabMenu || document.getElementById(MOVE_MENU_ID)) {
       return;
     }
+    // Firefox checks every item of the tab menu against its own layout the
+    // first time the menu opens and skips part of its setup on one it doesn't
+    // know: list ours with the items it adds at runtime (which it leaves at
+    // the end, see place()).
+    const dynamic = window.TabContextMenu?.DYNAMIC_MENU_ITEM_SELECTORS;
+    if (Array.isArray(dynamic) && !dynamic.includes(`#${MOVE_MENU_ID}`)) {
+      dynamic.push(`#${MOVE_MENU_ID}`);
+    }
     const menu = document.createXULElement("menu");
     menu.id = MOVE_MENU_ID;
     menu.setAttribute("label", "Move to Space");
@@ -2230,18 +2238,26 @@
     });
 
     // Hidden when Spaces is off or only pinned (global) tabs are targeted.
+    // Right after Move Tab. Firefox lays the menu out the first time it opens
+    // and puts items it doesn't know at the end: put it back each time.
+    const place = () => {
+      const anchor = document.getElementById("context_moveTabOptions");
+      if (anchor?.parentNode === tabMenu) {
+        if (anchor.nextElementSibling !== menu) {
+          anchor.after(menu);
+        }
+      } else if (!menu.parentNode) {
+        tabMenu.append(menu);
+      }
+    };
+
     tabMenu.addEventListener("popupshowing", e => {
       if (e.target === tabMenu) {
+        place();
         menu.hidden = !enabled() || !contextTabs().length;
       }
     });
-
-    const anchor = document.getElementById("context_moveTabOptions");
-    if (anchor) {
-      anchor.after(menu);
-    } else {
-      tabMenu.append(menu);
-    }
+    place();
   }
 
   // ---- events ----

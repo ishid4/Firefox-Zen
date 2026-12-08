@@ -289,6 +289,13 @@
   }
 
   function buildAddedItem(entry, action) {
+    // Firefox checks every item of the tab menu against its own layout the
+    // first time the menu opens and skips part of its setup on one it doesn't
+    // know: list ours with the items it adds at runtime.
+    const dynamic = window.TabContextMenu?.DYNAMIC_MENU_ITEM_SELECTORS;
+    if (Array.isArray(dynamic) && !dynamic.includes(`[${ADDED_ATTR}]`)) {
+      dynamic.push(`[${ADDED_ATTR}]`);
+    }
     if (action.separator) {
       const sep = document.createXULElement("menuseparator");
       sep.setAttribute(ADDED_ATTR, entry.uid);

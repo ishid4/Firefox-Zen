@@ -218,6 +218,14 @@
     if (!menu || document.getElementById(MENU_ID)) {
       return;
     }
+    // Firefox checks every item of the tab menu against its own layout the
+    // first time the menu opens and skips part of its setup on one it doesn't
+    // know: list ours with the items it adds at runtime (which it leaves at
+    // the end, see place()).
+    const dynamic = window.TabContextMenu?.DYNAMIC_MENU_ITEM_SELECTORS;
+    if (Array.isArray(dynamic) && !dynamic.includes(`#${MENU_ID}`)) {
+      dynamic.push(`#${MENU_ID}`);
+    }
     const submenu = document.createXULElement("menu");
     submenu.id = MENU_ID;
     submenu.setAttribute("label", "Never unload");
@@ -231,11 +239,25 @@
     });
     submenu.append(popup);
 
+    // Right after Unload Tab. Firefox lays the menu out the first time it
+    // opens and puts items it doesn't know at the end: put it back each time.
+    const place = () => {
+      const anchor = document.getElementById("context_unloadTab");
+      if (anchor?.parentNode === menu) {
+        if (anchor.nextElementSibling !== submenu) {
+          anchor.after(submenu);
+        }
+      } else if (!submenu.parentNode) {
+        menu.append(submenu);
+      }
+    };
+
     // After Firefox's own popupshowing handler (an attribute, so registered first).
     menu.addEventListener("popupshowing", e => {
       if (e.target !== menu) {
         return;
       }
+      place();
       const sites = enabled() ? contextSites() : [];
       submenu.hidden = !sites.length;
       if (sites.length) {
@@ -243,12 +265,7 @@
       }
     });
 
-    const anchor = document.getElementById("context_unloadTab");
-    if (anchor) {
-      anchor.after(submenu);
-    } else {
-      menu.append(submenu);
-    }
+    place();
   }
 
   // ---- wiring ----

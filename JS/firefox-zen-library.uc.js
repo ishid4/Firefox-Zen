@@ -1191,6 +1191,9 @@ ${t.url}`,
     e.preventDefault();
     e.stopPropagation();
     e.target.tab = tab;
+    // Firefox loads the menu's labels on the first hover or right-click in
+    // the tab strip: without one yet, they'd be blank.
+    gBrowser.translateTabContextMenu?.();
     document.getElementById("tabContextMenu")?.openPopupAtScreen(e.screenX, e.screenY, true, e);
   }
 

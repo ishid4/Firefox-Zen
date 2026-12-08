@@ -49,6 +49,32 @@
   color: var(--button-text-color-primary, white);
 }
 
+/* Tested on Firefox X, you have Y */
+.fz-about-firefox {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--fz-surface);
+}
+
+.fz-about-firefox-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.fz-about-firefox-text {
+  user-select: text;
+}
+
+.fz-about-untested {
+  background: color-mix(in srgb, var(--text-color-warning, #ffa436) 22%, transparent);
+  color: var(--text-color-warning, #ffa436);
+}
+
 .fz-about-error {
   margin: 0;
   color: var(--text-color-error, #e22850);

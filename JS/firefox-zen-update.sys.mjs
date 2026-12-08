@@ -8,9 +8,10 @@
 //
 // Version: chrome/version.json, { version, repository, branch, history }.
 // "version" is MAJOR.MINOR.PATCH (see readme_extra.md, Updates). "history" is
-// every release, newest first: [{ version, date: "YYYY-MM-DD", notes }]
-// (notes: optional intro sentences, then one "- " line per change); the
-// About tab shows it, and what's new since the installed version. "repository"
+// every release, newest first: [{ version, date: "YYYY-MM-DD", firefox,
+// notes }] (firefox: the Firefox version the release was tested on, e.g.
+// "162.0"; notes: optional intro sentences, then one "- " line per change);
+// the About tab shows it, and what's new since the installed version. "repository"
 // and "branch" say where updates come from, so a fork only edits this file;
 // updating keeps the local ones (see mergeVersionFile).
 //
@@ -76,6 +77,8 @@ const DEFAULT_REPO = "https://github.com/ishid4/Firefox-Zen";
 const REPO_RE = /^https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/;
 const BRANCH_RE = /^(?!.*\.\.)[A-Za-z0-9._/-]{1,100}$/;
 const VERSION_RE = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
+// A Firefox version: 162, 162.0, 162.0.1, 163.0b2.
+const FIREFOX_RE = /^\d{2,4}(?:\.\d+){0,2}(?:[ab]\d+)?$/;
 // Text files hash with CRLF read as LF: git can check them out either way.
 const TEXT_FILE = /\.(css|js|mjs|json|txt|md|svg|html|xhtml|manifest|ps1|sh|yml|yaml)$|(^|\/)(LICENSE[^/]*|\.git\w+)$/i;
 
@@ -170,12 +173,18 @@ function parseHistory(data) {
     const version = text(e?.version, 40);
     if (VERSION_RE.test(version) && !out.some(x => x.version === version)) {
       const date = text(e.date, 10);
-      out.push({ version, date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null, notes: text(e.notes, 4000) });
+      const firefox = text(e.firefox, 20);
+      out.push({
+        version,
+        date: /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null,
+        firefox: FIREFOX_RE.test(firefox) ? firefox : null,
+        notes: text(e.notes, 4000),
+      });
     }
   }
   const version = text(data?.version, 40);
   if (VERSION_RE.test(version) && !out.some(x => x.version === version)) {
-    out.push({ version, date: null, notes: text(data?.notes, 4000) });
+    out.push({ version, date: null, firefox: null, notes: text(data?.notes, 4000) });
   }
   return out.sort((a, b) => compareVersions(b.version, a.version));
 }
@@ -250,11 +259,20 @@ let restored = null;
 
 const notify = () => Services.obs.notifyObservers(null, CHANGED_TOPIC);
 
+// The Firefox this version was tested on: its own release's, else the
+// newest earlier release that names one.
+function testedFirefox() {
+  return local.history.find(e => e.firefox && (!local.version || compareVersions(e.version, local.version) <= 0))?.firefox ?? null;
+}
+
 function status() {
   const latest = Services.prefs.getStringPref(LATEST_PREF, "");
   const available = !!latest && !!local.version && compareVersions(latest, local.version) > 0;
   return {
     version: local.version,
+    // Tested on this Firefox (version.json) and the one running now.
+    firefox: testedFirefox(),
+    runningFirefox: Services.appinfo.version,
     repository: local.repository,
     branch: local.branch,
     // Releases up to this one, newest first.

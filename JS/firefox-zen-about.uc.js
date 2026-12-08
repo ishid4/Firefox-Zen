@@ -66,6 +66,43 @@
       : `curl -fsSL ${raw}/main/install.sh | bash`;
   }
 
+  // Which Firefox this version was tested on, next to the one running:
+  // the same major version is tested; a newer one isn't yet.
+  function firefoxLine({ firefox, runningFirefox }) {
+    const major = v => parseInt(v, 10);
+    const tested = firefox && major(firefox);
+    const running = major(runningFirefox);
+    let badge = null;
+    let note = null;
+    if (!tested) {
+      note = "This version doesn't say which Firefox it was tested on.";
+    } else if (running === tested) {
+      badge = h("span", { class: "fz-badge fz-mod-kind", text: "Tested" });
+    } else if (running > tested) {
+      badge = h("span", { class: "fz-badge fz-about-untested", text: "Not tested yet" });
+      note = `Firefox ${running} is newer than this version was tested on. If something looks wrong, check for updates or report a problem.`;
+    } else {
+      badge = h("span", { class: "fz-badge fz-about-untested", text: "Older Firefox" });
+      note = `This version was made for Firefox ${tested}. If something looks wrong, update Firefox.`;
+    }
+    return h(
+      "div",
+      { class: "fz-about-firefox" },
+      h(
+        "div",
+        { class: "fz-about-firefox-head" },
+        h(
+          "span",
+          { class: "fz-about-firefox-text" },
+          firefox ? `Tested on Firefox ${firefox}` : "Firefox",
+          h("span", { class: "fz-hint", text: ` · you have ${runningFirefox}` })
+        ),
+        badge
+      ),
+      note && h("span", { class: "fz-hint", text: note })
+    );
+  }
+
   // ---- the view ----
 
   let view = null;
@@ -168,6 +205,7 @@
           ),
           state
         ),
+        firefoxLine(s),
         s.available && s.newer.length && buildReleases(s.newer, { title: "What's new" }),
         s.error && h("p", { class: "fz-about-error", text: s.error }),
         h(
@@ -344,6 +382,7 @@
             { class: "fz-about-release-head" },
             h("span", { class: "fz-about-release-version", text: e.version }),
             e.date && h("span", { class: "fz-hint", text: date(e.date) }),
+            e.firefox && h("span", { class: "fz-hint", text: `· Firefox ${e.firefox}` }),
             e.version === current && h("span", { class: "fz-badge fz-mod-kind", text: "Installed" })
           ),
           e.notes && buildNotes(e.notes)
