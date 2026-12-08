@@ -88,6 +88,14 @@
     hint: "Each download is looked up once it finishes. Earlier downloads are only checked when you click their VirusTotal button.",
   };
 
+  const VT_RENAME = {
+    type: "switch",
+    pref: "virustotal.rename",
+    default: false,
+    label: "Mark flagged files in their name",
+    hint: "A flagged file is renamed to start with its count, like [VT 12#70] setup.exe for 12 of 70 scanners, so you see it in your folders too. Right-click it in the Library to take the mark off.",
+  };
+
   // Secret: left out of settings files, Reset and Undo.
   const VT_KEY = {
     type: "text",
@@ -635,14 +643,14 @@
           label: "VirusTotal check",
           description: "Look finished downloads up on VirusTotal. Only the file's fingerprint (SHA-256) is sent, a few KB.",
           preview: "virustotal",
-          keywords: "virus malware scan antivirus virustotal security download hash",
+          keywords: "virus malware scan antivirus virustotal security download hash rename mark flagged file name",
           tips: [
             "The verdict shows on each download in the Library; click it for the full report.",
             "A file VirusTotal doesn't know can be uploaded, or its link sent for VirusTotal to download, from the download's right-click menu (with an API key). Without a key, its button opens VirusTotal's upload page.",
             "Uploaded files and sent links are shared with VirusTotal's security partners. Don't send private files.",
             "The free API key allows 4 lookups a minute and 500 a day.",
           ],
-          options: [VT_AUTO, VT_KEY],
+          options: [VT_AUTO, VT_RENAME, VT_KEY],
         },
         {
           pref: "show-menu-icons",
@@ -992,6 +1000,9 @@
       }
     }
   }
+
+  // Ids for the rows' switches (buildSetting).
+  let switchIds = 0;
 
   function h(tag, attrs = {}, ...children) {
     const el = document.createElementNS(HTML_NS, tag);
@@ -2833,11 +2844,15 @@
     if (s.colors) {
       return buildColorsSetting(s);
     }
+    // The row is a <label>: without `for` it would click its first button
+    // (Reset) instead of the switch.
+    const switchId = `fz-setting-switch-${++switchIds}`;
     const control = s.core
       ? h("span", { class: "fz-badge", text: "Core" })
       : h("input", {
           type: "checkbox",
           role: "switch",
+          id: switchId,
           class: "fz-switch",
           "aria-label": s.label,
           onchange: e => setOn(s, e.target.checked),
@@ -2877,7 +2892,7 @@
       { class: "fz-setting", "data-pref": s.pref ?? "core" },
       h(
         s.core ? "div" : "label",
-        { class: "fz-setting-main" },
+        { class: "fz-setting-main", for: s.core ? null : switchId },
         buildPreview(s.preview),
         h(
           "div",

@@ -1,8 +1,14 @@
 {
-  "version": "1.15.0",
+  "version": "1.16.0",
   "repository": "https://github.com/ishid4/Firefox-Zen",
   "branch": "main",
   "history": [
+    {
+      "version": "1.16.0",
+      "date": "2026-12-08",
+      "firefox": "162.0",
+      "notes": "Files VirusTotal flags can now be marked in their name, like [VT 12#70] setup.exe, so you see it in your folders too. Turn it on in Settings → VirusTotal check.\n- Added Mark flagged files in their name to VirusTotal check.\n- Added Remove VirusTotal Mark from Name to a download's right-click menu.\n- Fixed clicking a setting's or mod's name resetting it instead of turning it on or off."
+    },
     {
       "version": "1.15.0",
       "date": "2026-12-08",

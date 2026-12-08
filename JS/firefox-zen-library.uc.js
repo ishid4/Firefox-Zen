@@ -2570,7 +2570,7 @@ ${t.url}`,
           verdict = "clean";
           title = `Clean: none of ${v.total} scanners flag it`;
         }
-        title += ". Click for the VirusTotal report.";
+        title += `. ${state.note ? `${state.note}. ` : ""}Click for the VirusTotal report.`;
         onclick = () => vtOpenReport(d);
         break;
     }
@@ -2659,6 +2659,9 @@ ${t.url}`,
           item(`Upload File to VirusTotal${shares}`, () => FzDownloadTools.upload(subject), { disabled: busy }),
           item(`Let VirusTotal Scan the Link${shares}`, () => FzDownloadTools.scanLink(subject), { disabled: busy })
         );
+      }
+      if (FzDownloadTools.isMarked(subject)) {
+        out.push(item("Remove VirusTotal Mark from Name", () => FzDownloadTools.unmark(subject)));
       }
       return out;
     };

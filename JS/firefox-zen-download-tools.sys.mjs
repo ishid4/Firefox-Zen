@@ -32,6 +32,9 @@
 //   A file VirusTotal doesn't know can, with a key, be uploaded or its link
 //   sent for VirusTotal to download itself; without one, the row's button
 //   opens VirusTotal's upload page in a tab.
+//   With firefox-zen.virustotal.rename, a flagged file's name starts with its
+//   count ("[VT 12#70] setup.exe": 12 of 70 scanners) so it shows in folders
+//   too; markName().
 //   Besides Firefox's Downloads, it takes stand-ins for a private space's
 //   saved downloads: { target: { path }, source: { url }, succeeded: true }
 //   (JS/firefox-zen-private-spaces.sys.mjs keeps their verdicts, encrypted).
@@ -49,6 +52,7 @@ const ATTEMPTS_PREF = "firefox-zen.download-retry.attempts";
 const VT_PREF = "firefox-zen.virustotal";
 const VT_KEY_PREF = "firefox-zen.virustotal.api-key";
 const VT_AUTO_PREF = "firefox-zen.virustotal.auto";
+const VT_RENAME_PREF = "firefox-zen.virustotal.rename";
 
 // firefox-zen.virustotal.dev-url points the API at a test server.
 const apiBase = () =>
@@ -70,6 +74,7 @@ const retryOn = () => Services.prefs.getBoolPref(RETRY_PREF, true);
 const maxAttempts = () => Math.min(Math.max(Services.prefs.getIntPref(ATTEMPTS_PREF, 3), 1), 10);
 const vtOn = () => Services.prefs.getBoolPref(VT_PREF, false);
 const vtAuto = () => Services.prefs.getBoolPref(VT_AUTO_PREF, true);
+const vtRename = () => Services.prefs.getBoolPref(VT_RENAME_PREF, false);
 const apiKey = () => Services.prefs.getStringPref(VT_KEY_PREF, "").trim();
 
 // Downloads seen unfinished: only these are checked automatically when they
@@ -596,6 +601,97 @@ function setState(d, state) {
     } catch (e) {
       log(e);
     }
+    markName(d, state.verdict).catch(log);
+  }
+}
+
+// ---- flagged files' names ----
+// "[VT 12#70] " (12 of 70 scanners flag it; "[VT 3#70 sus] " when they only
+// find it suspicious) in front of the name.
+const MARK = /^\[VT \d+#\d+(?: sus)?\] /;
+const markOf = v =>
+  v?.malicious
+    ? `[VT ${v.malicious}#${v.total}] `
+    : v?.suspicious
+      ? `[VT ${v.suspicious}#${v.total} sus] `
+      : "";
+const unmarked = path => {
+  const name = PathUtils.filename(path);
+  return MARK.test(name) ? PathUtils.join(PathUtils.parent(path), name.replace(MARK, "")) : path;
+};
+// Downloads whose file is being renamed.
+const renaming = new WeakSet();
+
+// `name` in `dir`, or "name (1).ext", "name (2).ext"... if that's taken.
+async function freePath(dir, name) {
+  const dot = name.lastIndexOf(".");
+  const [base, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
+  for (let i = 0; i < 1000; i++) {
+    const path = PathUtils.join(dir, i ? `${base} (${i})${ext}` : name);
+    if (!(await IOUtils.exists(path))) {
+      return path;
+    }
+  }
+  throw new Error("No free file name");
+}
+
+// Firefox remembers a finished download's file only in its history entry:
+// pointed at the new name, the download still finds its file after a restart.
+async function updateHistory(d, path) {
+  if (d.source?.isPrivate) {
+    return;
+  }
+  const { PlacesUtils } = ChromeUtils.importESModule("resource://gre/modules/PlacesUtils.sys.mjs");
+  await PlacesUtils.history.update({
+    url: d.source.originalUrl || d.source.url,
+    annotations: new Map([["downloads/destinationFileURI", PathUtils.toFileURI(path)]]),
+  });
+}
+
+// Renames the download's file to `name`, in its folder, and points the
+// download at it: Firefox's (and its history entry) or a private space's
+// stand-in (its record follows through the listeners).
+async function renameFile(d, name) {
+  const from = d.target.path;
+  if (PathUtils.filename(from) === name) {
+    return;
+  }
+  const to = await freePath(PathUtils.parent(from), name);
+  await IOUtils.move(from, to, { noOverwrite: true });
+  d.target.path = to;
+  if (typeof d.refresh === "function") {
+    // Firefox's own download: its views and saved list see the new path.
+    await d.refresh();
+    d._notifyChange?.();
+    updateHistory(d, to).catch(log);
+  }
+  notify(d);
+}
+
+// With the switch on, a flagged file's name starts with its count; one
+// found clean on a later check loses the mark.
+async function markName(d, verdict) {
+  const path = d.target?.path;
+  if (!vtRename() || !verdict || !d.succeeded || !path || renaming.has(d)) {
+    return;
+  }
+  const name = PathUtils.filename(path);
+  const wanted = markOf(verdict) + name.replace(MARK, "");
+  if (wanted === name || !(await IOUtils.exists(path))) {
+    return;
+  }
+  renaming.add(d);
+  try {
+    await renameFile(d, wanted);
+  } catch (e) {
+    log(e);
+    const state = vt.get(d);
+    if (state?.status === "done") {
+      vt.set(d, { ...state, note: "Couldn't rename the file, it may be open" });
+      notify(d);
+    }
+  } finally {
+    renaming.delete(d);
   }
 }
 
@@ -607,7 +703,9 @@ function postDetection(d, { hash, verdict: v }) {
     return;
   }
   const isPrivate = !!d.source?.isPrivate;
-  const name = d.target?.path ? PathUtils.filename(d.target.path) : "A download";
+  // Named as downloaded, before or after markName() renamed it.
+  const path = d.target?.path ? unmarked(d.target.path) : "";
+  const name = path ? PathUtils.filename(path) : "A download";
   const count = v.malicious
     ? `${v.malicious} of ${v.total} scanners flag it as malicious`
     : `${v.suspicious} of ${v.total} scanners find it suspicious`;
@@ -618,7 +716,7 @@ function postDetection(d, { hash, verdict: v }) {
     // No URL.
   }
   lazy.FzNotifications.add({
-    id: `virustotal:${hash}:${isPrivate ? "private" : d.target?.path}`,
+    id: `virustotal:${hash}:${isPrivate ? "private" : path}`,
     kind: "virustotal",
     level: v.malicious ? "danger" : "warning",
     title: isPrivate ? "A private space's download was flagged" : `${name} was flagged`,
@@ -814,6 +912,15 @@ export const FzDownloadTools = {
   },
 
   vtEnabled: vtOn,
+  // Its file's name starts with a VirusTotal mark ("[VT 12#70] ").
+  isMarked: d => !!d.target?.path && MARK.test(PathUtils.filename(d.target.path)),
+  // Takes the mark off its file's name.
+  async unmark(d) {
+    const path = d.target?.path;
+    if (path && path !== unmarked(path)) {
+      await renameFile(d, PathUtils.filename(unmarked(path)));
+    }
+  },
   hasApiKey: () => !!apiKey(),
 
   // Starts a stopped download again; an expired link fails it (linkError).

@@ -1149,21 +1149,33 @@ const backgroundRestarts = new WeakMap();
 // Record key -> stand-in (see vtSubject), while its space is unlocked.
 const vtSubjects = new Map();
 
+// Also follows a stand-in's file renamed by the VirusTotal mark (a live
+// download's path is taken in updateDownload).
 function onVtChanged(subject) {
   const tracked = downloadKeys.get(subject);
   const state = lazy.FzDownloadTools.vtState(subject);
   const entry = tracked && unlocked.get(tracked.id);
-  if (!entry || state?.status !== "done") {
+  if (!entry) {
     return;
   }
   const record = entry.downloads.find(d => d.key === tracked.key);
-  if (
-    !record ||
-    (record.vt?.hash === state.hash && JSON.stringify(record.vt.verdict) === JSON.stringify(state.verdict))
-  ) {
+  if (!record) {
     return;
   }
-  record.vt = { hash: state.hash, verdict: state.verdict };
+  const path = subject.target?.path;
+  const moved = vtSubjects.get(tracked.key) === subject && !!path && record.path !== path;
+  if (moved) {
+    record.path = path;
+  }
+  const known =
+    state?.status !== "done" ||
+    (record.vt?.hash === state.hash && JSON.stringify(record.vt.verdict) === JSON.stringify(state.verdict));
+  if (known && !moved) {
+    return;
+  }
+  if (!known) {
+    record.vt = { hash: state.hash, verdict: state.verdict };
+  }
   Services.obs.notifyObservers(null, DOWNLOADS_TOPIC, tracked.id);
   saveLogged(tracked.id);
 }

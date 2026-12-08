@@ -230,6 +230,9 @@
 
   // ---- Mods tab ----
 
+  // Ids for the rows' switches (buildMod).
+  let switchIds = 0;
+
   function h(tag, attrs = {}, ...children) {
     const el = document.createElementNS(HTML_NS, tag);
     for (const [k, v] of Object.entries(attrs)) {
@@ -492,11 +495,15 @@
         },
       });
 
+    // The row is a <label>: without `for` it would click its first button
+    // (Reset, Review update...) instead of the switch.
+    const switchId = `fz-mod-switch-${++switchIds}`;
     const control = mod.broken
       ? h("span", { class: "fz-badge fz-mod-broken", text: "Broken" })
       : h("input", {
           type: "checkbox",
           role: "switch",
+          id: switchId,
           class: "fz-switch",
           "aria-label": mod.name,
           onchange: e => {
@@ -544,7 +551,7 @@
       { class: "fz-setting fz-mod", "data-mod": mod.id },
       h(
         mod.broken ? "div" : "label",
-        { class: "fz-setting-main" },
+        { class: "fz-setting-main", for: mod.broken ? null : switchId },
         buildPreview(mod),
         h(
           "div",
