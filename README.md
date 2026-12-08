@@ -32,6 +32,7 @@ a floating address bar, Glance previews and a built-in Library.
 - **Tab sections**: folders above a line, new tabs below it, one click to clear them.
 - **Unload tabs**: tabs you haven't used for a set time unload by themselves, with Firefox's own unloading; also sets Firefox's low-memory unloader. Excluded sites stay loaded.
 - **Performance**: see what uses memory and CPU, by site, extension and Firefox-Zen itself, with a heads-up when a site is big, keeps growing or keeps the CPU busy, Free memory, and a 10-second recording of a slow site. Off by default.
+- **Extension site access**: like Edge, let an extension run only when you click it, on sites you pick, or everywhere, also older extensions Firefox's own controls skip. While it may run on no open tab, it can't go online. Off by default.
 - **Compact mode**: hide the toolbar and sidebar until hovered.
 - **Mods**: add or change features without editing the theme.
 - **First-run setup**: full-window slides to import from other browsers and pick a layout, colors, spaces and extras. Settings has Run setup again.

@@ -610,6 +610,22 @@
             "With the address bar in the sidebar, the button is in the page actions panel.",
           ],
         },
+        // JS/firefox-zen-site-access.*: delete this entry with those files.
+        {
+          pref: "site-access",
+          default: false,
+          label: "Extension site access",
+          description: "Choose where each extension may run: only when you click it, on sites you pick, or everywhere, like in Edge.",
+          preview: "websites",
+          keywords: "extension extensions addon add-on permission permissions site access host when clicked background grammarly privacy",
+          tips: [
+            "Right-click an extension's button, or its entry in the Extensions panel: Site access.",
+            "Also in the Add-ons Manager: an extension's details have a Site access row with its sites.",
+            "Allow only when clicked: clicking its button lets it run on that site until the site's last tab closes.",
+            "While it may run on no open tab, it can't go online either. Its own popup and settings still can.",
+            "Works for every extension, also older ones Firefox's own controls skip. Off: every extension runs as Firefox runs it.",
+          ],
+        },
         {
           pref: "download-cue",
           default: true,

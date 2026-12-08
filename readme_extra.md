@@ -577,6 +577,42 @@ While Unload tabs is on, it writes Firefox's `browser.tabs.unloadOnLowMemory`,
 `browser.low_commit_space_threshold_mb`; turning it off clears them back
 to Firefox's defaults. Firefox reads the inactive duration once, at startup.
 
+### Extension site access
+
+Firefox only lets you limit extensions built in the newer format (Manifest
+V3); older ones, like Grammarly, always run on every site they asked for.
+Settings → Browsing → **Extension site access** (off by default) gives every
+extension Edge's choices. Right-click its toolbar button, or its entry in the
+Extensions panel, → Site access:
+
+- **Allow only when clicked**: it runs nowhere until you click its button on
+  a page; then it may run on that site until the site's last tab closes. Not
+  kept after a restart.
+- **Allowed on `site`**: it always runs there. Picking it on more sites builds
+  a list; the Add-ons Manager shows the list (an extension's details → Site
+  access → On specific sites), where you can add and remove sites.
+- **Allowed on all sites**: as Firefox runs it.
+
+A change that only takes effect on reload shows a Reload bar on the page.
+Firefox's own site items are hidden while this is on.
+
+What it limits, for an extension that isn't allowed on a site: reading and
+changing the site (Firefox's own permission check), its page scripts (an
+older extension's are made to check that permission too), and, while it may
+run on no open tab, every request its background makes (it's offline). Its
+own popup, options page and tabs still go online, so its settings and sign-in
+work. Not covered: native messaging (talking to a program on the computer),
+and the keyboard shortcut that opens an extension's popup doesn't count as a
+click.
+
+Nothing is written to Firefox's own extension data: it all lives in memory,
+so turning the switch off puts every extension back right away, and the
+choices are one pref (`firefox-zen.site-access.extensions`).
+
+**Removing it** (once Firefox does this itself): turn the switch off, delete
+`JS/firefox-zen-site-access.sys.mjs`, `.uc.js` and `.process.js`, and the
+`site-access` entry in `JS/firefox-zen-settings.uc.js`.
+
 ### Performance
 
 Settings → Performance → **Performance** adds a **Performance** tab to the
