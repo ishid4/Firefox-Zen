@@ -227,7 +227,7 @@
     pref: "performance.alerts",
     default: FzPerformance.DEFAULTS.alerts,
     label: "Alerts",
-    hint: "A notification when a site gets very big (1.5 GB) or keeps growing. Private sites are never named.",
+    hint: "A notification when a site gets very big (1.5 GB) or keeps growing. It goes away after 15 minutes or once it's no longer true. Private sites are never named.",
   };
 
   const PERF_OPEN = {

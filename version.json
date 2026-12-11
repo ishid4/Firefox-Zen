@@ -1,8 +1,13 @@
 {
-  "version": "1.16.0",
+  "version": "1.16.1",
   "repository": "https://github.com/ishid4/Firefox-Zen",
   "branch": "main",
   "history": [
+    {
+      "version": "1.16.1",
+      "date": "2026-12-11",
+      "notes": "- Made memory alerts go away after 15 minutes if you don't open them.\n- Made memory alerts go away once a site is smaller again or closed.\n- Made memory alerts keep their numbers up to date instead of piling up.\n- Cleared old memory alerts when Firefox starts."
+    },
     {
       "version": "1.16.0",
       "date": "2026-12-08",

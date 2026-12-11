@@ -9,7 +9,7 @@
 // a bubble above it for the newest unread one.
 //
 // A notification:
-//   { id, kind, level, title, body, time, read, action, private }
+//   { id, kind, level, title, body, time, read, action, private, expires }
 // - id: stable, so the same event isn't added twice ("update:1.9.0",
 //   "virustotal:<hash>:<path>"). Adding an id again updates its text and
 //   keeps whether it was read.
@@ -19,9 +19,16 @@
 //   { view: "about" } opens that Library view, { url } opens a tab.
 // - private: kept in memory only (never written to disk), e.g. a private
 //   space's download; its text names nothing from the space.
+// - expires: when it goes away by itself (ms since 1970), or null. For news
+//   that's soon out of date (Performance's "using a lot of memory"): add it
+//   with { ttl }. Gone then from the board, the count and the bubbles, read
+//   or not. Updating it (add() again with its id) keeps its time unless
+//   renotify.
 //
 // Saved in chrome/.firefox-zen/notifications.json (the updater leaves that
 // folder alone), at most MAX of them, newest first.
+
+import { setTimeout, clearTimeout } from "resource://gre/modules/Timer.sys.mjs";
 
 const STATE_DIR = PathUtils.join(PathUtils.profileDir, "chrome", ".firefox-zen");
 const FILE = PathUtils.join(STATE_DIR, "notifications.json");
@@ -73,7 +80,41 @@ function clean(n) {
     read: !!n.read,
     action: Object.keys(action).length ? action : null,
     private: !!n.private,
+    expires: Number.isFinite(n.expires) ? n.expires : null,
   };
+}
+
+// The ones whose time is up go; the timer waits for the next one.
+let expiryTimer = null;
+function purgeExpired() {
+  if (expiryTimer) {
+    clearTimeout(expiryTimer);
+    expiryTimer = null;
+  }
+  const now = Date.now();
+  let any = false;
+  let next = Infinity;
+  for (const n of [...items.values()]) {
+    if (n.expires == null) {
+      continue;
+    }
+    if (n.expires <= now) {
+      items.delete(n.id);
+      any = true;
+    } else {
+      next = Math.min(next, n.expires);
+    }
+  }
+  if (next < Infinity) {
+    // At least a second apart; timers this long may fire a little early.
+    expiryTimer = setTimeout(() => {
+      if (purgeExpired()) {
+        save();
+        notify();
+      }
+    }, Math.max(1000, next - now + 50));
+  }
+  return any;
 }
 
 const sorted = () => [...items.values()].sort((a, b) => b.time - a.time);
@@ -91,6 +132,9 @@ const ready = (async () => {
     if (e.name !== "NotFoundError") {
       log(e);
     }
+  }
+  if (purgeExpired()) {
+    save();
   }
   notify();
 })();
@@ -119,6 +163,7 @@ function notify() {
 }
 
 function changed() {
+  purgeExpired();
   // Oldest beyond MAX go.
   const all = sorted();
   for (const n of all.slice(MAX)) {
@@ -156,10 +201,12 @@ export const FzNotifications = {
   // The newest unread one, or null.
   latestUnread: () => sorted().find(n => !n.read) ?? null,
 
-  // Adds it, or updates the one with its id (keeping `read` unless
-  // `renotify`: then it's unread and newest again).
-  add(n, { renotify = false } = {}) {
-    const c = clean({ ...n, time: n.time ?? Date.now() });
+  // Adds it, or updates the one with its id (keeping `read`, its time and
+  // when it expires unless `renotify`: then it's unread and newest again).
+  // ttl: milliseconds until it goes away by itself (see expires).
+  add(n, { renotify = false, ttl = null } = {}) {
+    const time = n.time ?? Date.now();
+    const c = clean({ ...n, time, expires: n.expires ?? (ttl > 0 ? time + ttl : null) });
     if (!c) {
       return null;
     }
@@ -167,6 +214,7 @@ export const FzNotifications = {
     if (old && !renotify) {
       c.read = old.read;
       c.time = old.time;
+      c.expires = old.expires;
     }
     if (old && JSON.stringify(old) === JSON.stringify(c)) {
       return { ...old };

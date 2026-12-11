@@ -62,6 +62,12 @@ const IDLE_SECONDS = 120;
 // again after ALERT_AGAIN_MS at the earliest.
 const ALERT_BIG = 1.5 * 2 ** 30;
 const ALERT_AGAIN_MS = 60 * 60 * 1000;
+// An alert goes away by itself after this, seen or not: by then its numbers
+// are old (Performance has the current ones). While it shows, its numbers
+// follow the checks; it goes at once when it no longer holds (the site got
+// smaller or was closed).
+const ALERT_TTL_MS = 15 * 60 * 1000;
+const ALERT_PREFIX = "performance:";
 // Leaks, from each minute's lowest memory (what's left after Firefox cleans
 // up: garbage makes peaks, a leak raises the low points), kept for
 // FLOORS_MS. A trend needs TREND_MIN_POINTS minutes with the same tabs.
@@ -541,6 +547,7 @@ function checkAlerts(processes, minuteDone) {
     e.private &&= p.private;
     sites.set(p.key, e);
   }
+  dropGoneAlerts(sites, processes);
   for (const [key, e] of sites) {
     if (e.private) {
       continue;
@@ -548,13 +555,17 @@ function checkAlerts(processes, minuteDone) {
     // Once when it gets that big; again only if it grows a lot more, or
     // after it went back under.
     const big = alerted.get(`${key}:big`);
+    const text = {
+      title: `${e.label} is using ${fmt(e.memory)}`,
+      body: "Much more than most sites. Unloading or reloading its tabs frees it; Performance shows which tabs.",
+    };
     if (e.memory < ALERT_BIG) {
       alerted.delete(`${key}:big`);
+      dropAlert(`${key}:big`);
     } else if (!big || e.memory >= big.memory + ALERT_BIG_AGAIN) {
-      postAlert(`${key}:big`, e.memory, {
-        title: `${e.label} is using ${fmt(e.memory)}`,
-        body: "Much more than most sites. Unloading or reloading its tabs frees it; Performance shows which tabs.",
-      });
+      postAlert(`${key}:big`, e.memory, text);
+    } else {
+      updateAlert(`${key}:big`, text);
     }
   }
   // Leaking: each process on its own (one tab, often), once a minute,
@@ -590,13 +601,47 @@ function checkAlerts(processes, minuteDone) {
 function postAlert(id, memory, { title, body }) {
   const last = alerted.get(id);
   if (last && Date.now() - last.t < ALERT_AGAIN_MS) {
+    updateAlert(id, { title, body });
     return;
   }
   alerted.set(id, { t: Date.now(), memory });
   lazy.FzNotifications.add(
-    { id: `performance:${id}`, kind: "performance", level: "warning", title, body, action: { view: "performance" } },
-    { renotify: true }
+    { id: ALERT_PREFIX + id, kind: "performance", level: "warning", title, body, action: { view: "performance" } },
+    { renotify: true, ttl: ALERT_TTL_MS }
   );
+}
+
+// New numbers for an alert still showing; it stays as new or seen as it
+// was, and still goes when its time is up.
+function updateAlert(id, { title, body }) {
+  const n = lazy.FzNotifications.get(ALERT_PREFIX + id);
+  if (n && (n.title !== title || n.body !== body)) {
+    lazy.FzNotifications.add({ ...n, title, body });
+  }
+}
+
+function dropAlert(id) {
+  lazy.FzNotifications.remove(ALERT_PREFIX + id);
+}
+
+// Alerts about a site that's closed, or a process that's gone.
+// Ids: "performance:<key>:big", "performance:<key>:growing:<pid>".
+function dropGoneAlerts(sites, processes) {
+  const pids = new Set(processes.map(p => p.pid));
+  lazy.FzNotifications.clear(n => {
+    if (n.kind !== "performance" || !n.id.startsWith(ALERT_PREFIX)) {
+      return false;
+    }
+    const m = /^(.*):(big|growing:(\d+))$/.exec(n.id.slice(ALERT_PREFIX.length));
+    return !m || !sites.has(m[1]) || (m[3] != null && !pids.has(Number(m[3])));
+  });
+}
+
+// Every Performance alert, when they can't be kept up to date: alerts or
+// Performance turned off, or from before this start.
+function dropAllAlerts() {
+  // At startup the saved notifications are read a moment later.
+  lazy.FzNotifications.ready.then(() => lazy.FzNotifications.clear(n => n.kind === "performance"));
 }
 
 let sampling = false;
@@ -623,6 +668,7 @@ function start() {
     return;
   }
   running = true;
+  dropAllAlerts();
   try {
     idleService()?.addIdleObserver(idleObserver, IDLE_SECONDS);
   } catch (e) {
@@ -654,6 +700,7 @@ function stop() {
   lastRecording = null;
   costs.length = 0;
   alerted.clear();
+  dropAllAlerts();
   prevCpu.clear();
   notify(SAMPLE_TOPIC);
 }
@@ -676,6 +723,11 @@ const prefObserver = {
   observe(_subject, _topic, pref) {
     if (pref === PREFS.interval) {
       restart();
+    } else if (pref === PREFS.alerts) {
+      if (!Services.prefs.getBoolPref(PREFS.alerts, DEFAULTS.alerts)) {
+        alerted.clear();
+        dropAllAlerts();
+      }
     } else if (pref === PREFS.enabled) {
       if (enabled()) {
         start();

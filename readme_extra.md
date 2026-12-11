@@ -270,7 +270,9 @@ sample** sends an info, warning or alert sample in turn (kept in memory only). O
 highlighted while it's open. **Clear read** and **Clear all** tidy it, × removes
 one. They're kept in `chrome/.firefox-zen/notifications.json`, except a
 private space's detection, which names nothing from the space and is kept in
-memory only.
+memory only. A notification that's soon out of date (Performance's alerts)
+can be timed: it goes away by itself, from the board, the count and the
+bubbles, when its time is up.
 
 ### About and updates
 
@@ -660,7 +662,11 @@ up when you return. The bottom of the Overview says what the checks cost
   A tab in use (the one you're on, or playing sound) needs twice that.
   A process with one tab names that tab. The Sites growth badge, Growth
   sort and tips use the same trend. Private sites are never
-  named.
+  named. An alert keeps its numbers current while it shows, goes away as
+  soon as it no longer holds (the site got smaller, or its tab or site was
+  closed) and, seen or not, after 15 minutes, when its numbers are old;
+  Performance has the current ones. Turning alerts or Performance off, or
+  restarting Firefox, clears them.
 - **Sites**: one row per site, from every window, since Firefox gives each
   site its own process. Click a row for its tabs (**Show**, **Unload tabs**,
   **Reload tabs**), each with its memory and CPU. These come from the
